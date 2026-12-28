@@ -2,7 +2,7 @@
 set -euo pipefail
 
 DEV="${1:-/dev/sdc}"
-BASE="/home/xzen/.gemini/antigravity/scratch/psyche-uefi/linux"
+BASE="${BASE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 if [[ $EUID -ne 0 ]]; then
   echo "Run with sudo: sudo bash $0 ${DEV}"
