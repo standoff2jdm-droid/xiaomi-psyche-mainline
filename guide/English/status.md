@@ -1,22 +1,83 @@
-# 📊 Project Status — Xiaomi 12X (`psyche`)
+# Main Status
 
-| Subsystem | Component | Status | Notes |
-|---|---|---|---|
-| Bootloader | Mu-Silicium UEFI + `systemd-boot` | ✅ Working | RAM-only via `fastboot boot`, internal UFS untouched |
-| UEFI Charging UI | `PsycheChargerApp` (`EFI_CHARGER_EX_PROTOCOL` + GOP) | ✅ Working | AMOLED dark-mode offline charging screen with live mV, %, and button controls |
-| Display | CSOT 6.28" 1080×2400 120 Hz AMOLED (`NT37701`) | ✅ Working | Native 120 Hz DSC 1.1 (`1-DSC` patch + `panel-xiaomi-psyche-l3a`) |
-| Backlight | 12-bit DCS `0x51` | ✅ Working | Full Phosh brightness slider via `greetd` + `pam_elogind` |
-| GPU | Adreno 650 (`freedreno` / `Turnip`) | ✅ Working | OpenGL ES 3.2 + Vulkan 1.4 |
-| Hardware Video | Qualcomm `qcom-venus` V4L2 M2M | ✅ Working | `/dev/video0` (decoder) & `/dev/video1` (encoder) with native `venus.mbn` |
-| Touchscreen | ST FTS521 (`SPI4` `/dev/spidev4.0`) | ✅ Working | Userspace daemon (`psyche-fts-touch`) → `/dev/uinput` |
-| Stereo Speakers | Dual Cirrus Logic `CS35L41` (`i2c-3 @ 0x40/0x42`) | ✅ Working | True L/R Harman Kardon Stereo (`TERTIARY_MI2S_RX`, `sd-lines=1`, `sm8250.c` + UCM2) |
-| Microphones | `WCD9380` `AMIC1` (bottom) / `AMIC5` (top) | ✅ Working | Verified live capture via `TX_CODEC_DMA_TX_3` & PulseAudio UCM2 |
-| Linear Haptics | Awinic `AW8697` (`i2c-11 @ 0x5a`) | ✅ Working | Built-in `aw8695-haptics` (`EV_FF` / `FF_RUMBLE`), integrated with `feedbackd` |
-| SLPI Sensors | `lsm6dso` (Accel), `tmd3719` (ALS), `ak991x` (Compass/Mag) | ✅ Working | Native `slpi.mbn` + patched `hexagonrpcd` + `iio-sensor-proxy`; Phosh auto-rotation working |
-| Wi-Fi 6 | Qualcomm `QCA6390` (`ath11k_pci`) | ✅ Working | Permanent MAC + `wifi.powersave = 2` |
-| Bluetooth 5.2 | Qualcomm `QCA6390` (`uart6` / `qca6390-bt`) | ✅ Working | BlueZ 5.88, scans & pairs; `local-bd-address` in DT |
-| Storage | 128 GB UFS 3.1 (`ufshcd`) + USB-OTG Host | ✅ Working | Internal UFS readable; rootfs safely booted from external USB flash drive |
-| Battery & Charger | TI `bq27z561` (`i2c-15 @ 0x55`) + `PM8150B` (`qcom_smbx`) | ✅ Working | Live %, mV, mA, temp, cycles + SMB5 charger (`4.45V` / `6.0A` limits) |
-| USB-C PD / MiPPS | `PM8150B` `typec@1500` (`CONFIG_TYPEC_TCPM_XIAOMI_MIPPS`) | ⚠️ Partial | Ready in DT; `usb@a600000` kept in `dr_mode="host"` while booting off USB-OTG flash |
-| Side Buttons | Power (`pm8941_pwrkey`), Vol- (`resin`), Vol+ (`gpio-keys`) | ✅ Working | Short Power press sleeps/wakes screen via `elogind` |
-| Cameras / Fingerprint / 5G Modem | `CAMSS` / Goodix / External `SDX55M` (PCIe2) | ❌ Not yet | External SM8250 `SDX55M` modem lacks upstream `esoc` driver in Linux 7.3 |
+- Device: Xiaomi 12X (`psyche` / `L3A`)
+- Kernel: Linux 7.3.0 (mainline / `postmarketos-qcom-sm8250`)
+- Bootloader: Mu-Silicium UEFI + `systemd-boot`
+
+> [!IMPORTANT]
+> **This description is for reference only. It does not represent any commitment to develop Mainline Linux on Xiaomi 12X in any way, nor does it mean that all functions will be available or development will be completed forever. You should not buy this device for the purpose of using Mainline Linux on it, and hope that it will have complete functions in the end. The functions available today should be considered as the most you can get. Take this into consideration when purchasing.**
+
+| Feature                | Notes                                                                 | Status |
+|------------------------|-----------------------------------------------------------------------|--------|
+| ⌨️ Side buttons        | Power, Vol+, Vol-                                                     | ✅     |
+| 📞 Cellular Calls      | External `SDX55M` (PCIe2); flashless RFC patches exist (Dec 2026)     | ❌     |
+| 📶 Cellular Data       | External `SDX55M` (PCIe2); not yet ported to `psyche`                 | ❌     |
+| 💬 SMS                 | External `SDX55M` (PCIe2); not yet ported to `psyche`                 | ❌     |
+| 🛜 Wi-Fi               | Qualcomm `QCA6390` (`ath11k_pci`)                                     | ✅     |
+| 📦 UFS                 | 128 GB UFS 3.1 (read/write works; rootfs currently runs from USB-OTG) | ✅     |
+| 🔵 Bluetooth           | Qualcomm `QCA6390` (BlueZ 5.88)                                       | ✅     |
+| 🎆 GPU                 | Adreno 650 (`freedreno` / Turnip OpenGL ES 3.2 & Vulkan 1.4)          | ✅     |
+| 🎬 Hardware Video      | Qualcomm `qcom-venus` (`/dev/video0` dec & `/dev/video1` enc)         | ✅     |
+| 🔋 Battery             | TI `bq27z561` fuel gauge (%, mV, mA, temp, cycles)                    | ✅     |
+| 🛰️ GPS / GNSS          | Not tested yet                                                        | ❌     |
+| 🪵 USB                 | USB-Host (OTG) active for booting Linux from flash drive              | ✅     |
+| 🔊 Audio               | Dual `CS35L41` Harman Kardon Stereo + `WCD9380` internal mic          | ✅     |
+| 🧭 Sensors             | `lsm6dso`, `tmd3719`, `ak991x` via SLPI + patched `hexagonrpcd`       | ✅     |
+| 👆 Touch               | ST FTS521 (`SPI4` + `psyche-fts-touch` daemon)                        | ✅     |
+| 🔌 Charge              | `PM8150B` SMB5 (`4.45V` / `6.0A` limits) + UEFI `PsycheChargerApp`    | ⚠️     |
+| 📳 Vibration motor     | Awinic `AW8697` (`aw8695-haptics` + `feedbackd`)                      | ✅     |
+| 🔦 Flashlight          | Not tested yet                                                        | ❌     |
+| 📸 Camera Flash        | Not tested yet                                                        | ❌     |
+| 🏷️ NFC                 | Not tested yet                                                        | ❌     |
+| 📸 Camera              | Not started                                                           | ❌     |
+| 🧬 Fingerprint scanner | Not started                                                           | ❌     |
+
+# Detailed status
+
+## 🔊 Audio
+
+| Feature                | Notes                                                      | Status |
+|------------------------|------------------------------------------------------------|--------|
+| 🔉 Bottom Speaker      | `CS35L41 @ 0x40` (`TERTIARY_MI2S_RX`, `sd-lines=1`)        | ✅     |
+| 🔉 Top Speaker         | `CS35L41 @ 0x42` (`TERTIARY_MI2S_RX`, `sd-lines=1`)        | ✅     |
+| 🎙️ Internal Bottom Mic | `WCD9380 AMIC1` (`TX_CODEC_DMA_TX_3`, active in UCM2)      | ✅     |
+| 🎙️ Internal Top Mic    | `WCD9380 AMIC5` (verified in loopback scan)                | ✅     |
+
+## 🧭 Sensors
+
+| Feature                | Notes                                                      | Status |
+|------------------------|------------------------------------------------------------|--------|
+| 🧭 Accelerometer       | `lsm6dso` + Phosh auto-rotation (`81-psyche-ssc-accel.rules`) | ✅  |
+| 🧭 Gyroscope           | Not exposed via `iio-sensor-proxy` yet                     | ⚠️     |
+| 🧭 Light sensor        | `tmd3719` (ALS)                                            | ✅     |
+| 🧭 Magnetometer        | `ak991x` (compass & magnetometer)                          | ✅     |
+| 🧭 Proximity           | Not tested yet                                             | ❌     |
+
+## 🪵 USB
+
+> [!NOTE]
+> - `usb@a600000` is kept in **`dr_mode = "host"`** while Linux boots from an external USB-OTG flash drive so `typec@1500` does not reset power to the drive during boot.
+> - Dynamic `dr_mode = "otg"` + `qcom,pm8150b-typec` (USB-C PD/PPS/MiPPS) can be re-enabled once rootfs moves to internal UFS.
+
+| Feature                       | Notes                                         | Status |
+|-------------------------------|-----------------------------------------------|--------|
+| 🪵 USB-Host (OTG)             | **[Default]** Boots rootfs from USB flash     | ✅     |
+| 🪵 USB-Fn (Charging & MTP)    | Blocked by OTG flash boot mode                | ⚠️     |
+
+## 🎆 GPU & Display
+
+| Feature                | Notes                                                      | Status |
+|------------------------|------------------------------------------------------------|--------|
+| 🖥️ 120 Hz AMOLED       | CSOT `NT37701` 1080×2400 (`1-DSC` patch + `panel-l3a`)     | ✅     |
+| 🔆 Brightness control  | 12-bit DCS `0x51` + working Phosh slider (`greetd`/`elogind`) | ✅  |
+| 🎆 OpenGL ES / Vulkan  | Adreno 650 Turnip (OpenGL ES 3.2, Vulkan 1.4)              | ✅     |
+| 🎬 HW Video Dec / Enc  | `qcom-venus` (`/dev/video0`, `/dev/video1`)                | ✅     |
+
+## 🔌 Charging & Power
+
+| Feature                      | Notes                                                      | Status |
+|------------------------------|------------------------------------------------------------|--------|
+| 🔋 Battery Fuel Gauge        | TI `bq27z561` (`i2c-15 @ 0x55`)                            | ✅     |
+| 🔌 Linux Charger (`PM8150B`) | `qcom_smbx` SMB5 (`4.45V` / `6.0A` configured)             | ✅     |
+| ⚡ USB-C PD / Xiaomi MiPPS   | `typec@1500` ready in DT; disabled while booting from OTG  | ⚠️     |
+| 🔋 UEFI Offline Charging UI  | Custom AMOLED `PsycheChargerApp` in Mu-Silicium UEFI       | ✅     |
