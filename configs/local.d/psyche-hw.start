@@ -12,3 +12,9 @@ SPIDEV=$(ls /dev/spidev* 2>/dev/null | head -n 1)
 if [ -n "$SPIDEV" ] && ! pgrep -x psyche-fts-touch >/dev/null 2>&1; then
   /usr/local/bin/psyche-fts-touch "$SPIDEV" > /var/log/psyche-touch.log 2>&1 &
 fi
+alsaucm -c hw:0 set _verb HiFi set _enadev Speaker 2>/dev/null || true
+pgrep -x qrtr-ns >/dev/null || (qrtr-ns -f 1 >/dev/null 2>&1 &)
+modprobe qcom_smbx 2>/dev/null || true
+modprobe venus-core 2>/dev/null || true
+modprobe venus-dec 2>/dev/null || true
+modprobe venus-enc 2>/dev/null || true

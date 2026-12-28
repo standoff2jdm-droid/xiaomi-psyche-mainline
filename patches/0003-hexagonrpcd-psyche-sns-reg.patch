@@ -1,0 +1,149 @@
+diff --git a/hexagonrpcd/hexagonfs_virt_dir.c b/hexagonrpcd/hexagonfs_virt_dir.c
+index eaba520..f611d50 100644
+--- a/hexagonrpcd/hexagonfs_virt_dir.c
++++ b/hexagonrpcd/hexagonfs_virt_dir.c
+@@ -46,16 +46,22 @@ static const struct hexagonfs_dirent *walk_dir(const struct hexagonfs_dirent *co
+ 	return *curr;
+ }
+ 
++struct virt_dir_state {
++	const struct hexagonfs_dirent *const *list;
++	size_t idx;
++};
++
+ static int virt_dir_from_dirent(const void *dirent_data, bool dir, void **fd_data)
+ {
+-	const struct hexagonfs_dirent *const **wrapper;
++	struct virt_dir_state *state;
+ 
+-	wrapper = malloc(sizeof(*wrapper));
+-	if (wrapper == NULL)
++	state = malloc(sizeof(*state));
++	if (state == NULL)
+ 		return -ENOMEM;
+ 
+-	*wrapper = dirent_data;
+-	*fd_data = wrapper;
++	state->list = dirent_data;
++	state->idx = 0;
++	*fd_data = state;
+ 
+ 	return 0;
+ }
+@@ -65,12 +71,12 @@ static int virt_dir_openat(struct hexagonfs_fd *dir,
+ 			   bool expect_dir,
+ 			   struct hexagonfs_fd **out)
+ {
+-	const struct hexagonfs_dirent *const **dirlist = dir->data;
++	struct virt_dir_state *state = dir->data;
+ 	const struct hexagonfs_dirent *ent;
+ 	struct hexagonfs_fd *fd;
+ 	int ret;
+ 
+-	ent = walk_dir(*dirlist, segment);
++	ent = walk_dir(state->list, segment);
+ 	if (ent == NULL)
+ 		return -ENOENT;
+ 
+@@ -124,9 +130,26 @@ static int virt_dir_stat(struct hexagonfs_fd *fd, struct stat *stats)
+ 	return 0;
+ }
+ 
++static int virt_dir_readdir(struct hexagonfs_fd *fd, size_t ent_size, char *ent)
++{
++	struct virt_dir_state *state = fd->data;
++
++	if (state->list == NULL || state->list[state->idx] == NULL) {
++		if (ent_size > 0)
++			ent[0] = '\0';
++		return 0;
++	}
++
++	strncpy(ent, state->list[state->idx]->name, ent_size - 1);
++	ent[ent_size - 1] = '\0';
++	state->idx++;
++	return 0;
++}
++
+ struct hexagonfs_file_ops hexagonfs_virt_dir_ops = {
+ 	.close = virt_dir_close,
+ 	.from_dirent = virt_dir_from_dirent,
+ 	.openat = virt_dir_openat,
++	.readdir = virt_dir_readdir,
+ 	.stat = virt_dir_stat,
+ };
+diff --git a/hexagonrpcd/rpcd_builder.c b/hexagonrpcd/rpcd_builder.c
+index 2488c68..0a87801 100644
+--- a/hexagonrpcd/rpcd_builder.c
++++ b/hexagonrpcd/rpcd_builder.c
+@@ -31,6 +31,7 @@
+ #define SENSORS_CONFIG		"/sensors/config/"
+ #define SENSORS_REGISTRY	"/sensors/registry/"
+ #define SNS_REG_CONFIG		"/sensors/sns_reg.conf"
++#define SNS_REG_VERSION		"/sensors/sns_reg_version"
+ #define SYSFS_SOCINFO		"/socinfo/"
+ 
+ static struct hexagonfs_dirent *hfs_mkdir(const char *name, size_t n_ents, ...)
+@@ -111,7 +112,7 @@ static struct hexagonfs_dirent *hfs_map_or_empty(const char *name, const char *p
+  */
+ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ {
+-	char *acdbdata, *dsp_libs, *sns_cfg, *sns_reg, *sns_reg_config, *socinfo;
++	char *acdbdata, *dsp_libs, *sns_cfg, *sns_reg, *sns_reg_config, *sns_reg_ver, *socinfo;
+ 	size_t n_prefix;
+ 	struct hexagonfs_dirent *persist_dir, *vendor_dir, *sns_dir;
+ 
+@@ -121,6 +122,7 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 	sns_cfg = malloc(n_prefix + strlen(SENSORS_CONFIG) + 1);
+ 	sns_reg = malloc(n_prefix + strlen(SENSORS_REGISTRY) + 1);
+ 	sns_reg_config = malloc(n_prefix + strlen(SNS_REG_CONFIG) + 1);
++	sns_reg_ver = malloc(n_prefix + strlen(SNS_REG_VERSION) + 1);
+ 	socinfo = malloc(n_prefix + strlen(SYSFS_SOCINFO) + 1);
+ 
+ 	dsp_libs = malloc(n_prefix + strlen(DSP_LIBS) + strlen(dsp) + 1);
+@@ -145,6 +147,11 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 		strcat(sns_reg_config, SNS_REG_CONFIG);
+ 	}
+ 
++	if (sns_reg_ver != NULL) {
++		strcpy(sns_reg_ver, prefix);
++		strcat(sns_reg_ver, SNS_REG_VERSION);
++	}
++
+ 	if (socinfo != NULL) {
+ 		strcpy(socinfo, prefix);
+ 		strcat(socinfo, SYSFS_SOCINFO);
+@@ -162,8 +169,9 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 	 */
+ 	persist_dir = hfs_mkdir("persist", 1,
+ 				hfs_mkdir("sensors", 1,
+-					hfs_mkdir("registry", 1,
+-						hfs_map("registry", sns_reg)
++					hfs_mkdir("registry", 2,
++						hfs_map("registry", sns_reg),
++						hfs_map("sns_reg_version", sns_reg_ver)
+ 					)
+ 				)
+ 		      );
+@@ -173,8 +181,9 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 	 */
+ 	sns_dir = hfs_mkdir("sns", 1,
+ 			hfs_mkdir("sensors", 1,
+-				hfs_mkdir("registry", 1,
+-					hfs_map("registry", sns_reg)
++				hfs_mkdir("registry", 2,
++					hfs_map("registry", sns_reg),
++					hfs_map("sns_reg_version", sns_reg_ver)
+ 				)
+ 			)
+ 		  );
+@@ -197,7 +206,8 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 				)
+ 			);
+ 
+-	return hfs_mkdir("/", 7,
++	return hfs_mkdir("/", 8,
++			hfs_map("sns_reg_version", sns_reg_ver),
+ 			hfs_mkdir("mnt", 1,
+ 				hfs_mkdir("vendor", 2,
+ 					persist_dir,

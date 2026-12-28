@@ -1,13 +1,20 @@
-<img align="right" src="https://raw.githubusercontent.com/standoff2jdm-droid/xiaomi-psyche-mainline/main/psyche.jpg" width="380" alt="Mainline Linux Running On A Xiaomi 12X">
+# Running Mainline Linux on the Xiaomi 12X (`psyche`)
 
-# Running Mainline Linux on the Xiaomi 12X
+<p align="center">
+  <img src="assets/desktop-phosh.png" width="760" alt="Mainline Linux 7.3.0 + Phosh running on Xiaomi 12X (psyche)">
+</p>
 
-[![Device](https://img.shields.io/badge/Device-Xiaomi%2012X%20(psyche)-orange.svg?style=flat-square)](https://github.com/standoff2jdm-droid/xiaomi-psyche-mainline)
-[![Kernel](https://img.shields.io/badge/Kernel-Linux%207.3.0-blue.svg?logo=linux&style=flat-square)](https://kernel.org)
-[![Status](https://img.shields.io/badge/Display-120Hz%20AMOLED%20Working-brightgreen.svg?style=flat-square)](guide/English/status.md)
+<p align="center">
+  <a href="https://github.com/standoff2jdm-droid/xiaomi-psyche-mainline"><img src="https://img.shields.io/badge/Device-Xiaomi%2012X%20(psyche%20%2F%20L3A)-orange.svg?style=flat-square" alt="Device"></a>
+  <a href="https://kernel.org"><img src="https://img.shields.io/badge/Kernel-Linux%207.3.0-blue.svg?logo=linux&style=flat-square" alt="Kernel"></a>
+  <a href="guide/English/status.md"><img src="https://img.shields.io/badge/Display-120Hz%20AMOLED%20DSC-brightgreen.svg?style=flat-square" alt="Display"></a>
+  <a href="guide/English/status.md"><img src="https://img.shields.io/badge/Audio-Harman%20Kardon%20Stereo%20%2B%20Mic-brightgreen.svg?style=flat-square" alt="Audio"></a>
+  <a href="guide/English/status.md"><img src="https://img.shields.io/badge/Sensors%20%26%20Haptics-SLPI%20%2B%20AW8697-brightgreen.svg?style=flat-square" alt="Sensors"></a>
+  <a href="https://github.com/standoff2jdm-droid/xiaomi-psyche-mainline/releases"><img src="https://img.shields.io/badge/Release-v0.2--alpha-blueviolet.svg?style=flat-square" alt="Release"></a>
+</p>
 
 ## Language
-[```Русский```](/guide/Russian/README-RU.md) | **```English```**
+[```Русский```](guide/Russian/README-RU.md) | **```English```**
 
 ## ⚠️ Warning
 > [!NOTE]
@@ -21,6 +28,8 @@
 
 > [!WARNING]
 > **Keep fallback boot entries intact!** Always keep `01-psyche-mtp.conf` and `03-ram-shell.conf` on `PSYCHE_ESP` when testing new kernels, DTBs, or panel drivers.
+>
+> **No proprietary firmware blobs are distributed in this repository.** Extract `adsp.mbn`, `slpi.mbn`, `venus.mbn`, and the factory `persist` sensor registry from your own device.
 
 ## Get Started
 
@@ -29,12 +38,15 @@
 - [**`📥 Installation (USB-OTG)`**](guide/English/installation-en.md)
 - [**`🔧 Building from source`**](guide/English/building-en.md)
 
-## Miscellaneous
+## What's Inside
 
 - [**`🔧 Troubleshooting`**](guide/English/troubleshooting-en.md)
 - [**`🔬 Hardware & Reverse-Engineering Notes`**](docs/hardware-notes.md)
 - [**`🌳 Device Tree (sm8250-psyche-mtp-dsi-120hz.dts)`**](dts/sm8250-psyche-mtp-dsi-120hz.dts)
 - [**`🖥️ 120Hz AMOLED Panel Driver`**](drivers/panel-xiaomi-psyche-l3a/panel-xiaomi-psyche-l3a.c)
+- [**`🔊 Harman Kardon Stereo Machine Driver (sm8250.c)`**](drivers/snd-soc-sm8250/sm8250.c) & [**`ALSA UCM2`**](configs/alsa/ucm2/Qualcomm/sm8250/HiFi-psyche.conf)
+- [**`🧭 SLPI Sensors Config & hexagonrpcd Patch`**](patches/0003-hexagonrpcd-psyche-sns-reg.patch) & [**`udev Rotation Rules`**](configs/udev/81-psyche-ssc-accel.rules)
+- [**`🔋 UEFI Offline Charging App (PsycheChargerApp)`**](uefi/PsycheChargerApp/PsycheChargerApp.c)
 - [**`🧩 1-DSC DPU Kernel Patch`**](patches/0001-drm-msm-dpu-allow-single-dsc.patch)
 - [**`👆 ST FTS521 Touch Daemon`**](touch/psyche-fts-touch.c)
 
@@ -44,8 +56,8 @@
 ## Thanks & Upstream Projects
 - **Mu-Silicium** / **Project Silicium** (UEFI for SM8250)
 - **postmarketOS** (`postmarketos-qcom-sm8250` kernel & packaging)
-- **Alpine Linux** & **Phosh** developers
-- **Linux kernel** `msm` / `dpu1` / `ath11k` / `btqca` maintainers
+- **Alpine Linux**, **Phosh**, **feedbackd**, **iio-sensor-proxy**, and **hexagonrpc** developers
+- **Linux kernel** `msm` / `dpu1` / `qcom-venus` / `ath11k` / `btqca` / `asoc-qcom` maintainers
 
 ## License
 GPL-2.0-only (see [`LICENSE`](LICENSE)).

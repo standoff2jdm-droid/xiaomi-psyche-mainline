@@ -1180,6 +1180,7 @@
 				bq27z561@55 {
 					reg = <0x55>;
 					compatible = "ti,bq27z561";
+					monitored-battery = <0x413>;
 				};
 			};
 
@@ -1893,14 +1894,34 @@
 				pinctrl-names = "default";
 				pinctrl-0 = <0x50>;
 				interrupts = <0x00 0x164 0x04>;
-				dmas = <0x4d 0x00 0x03 0x03 0x4d 0x01 0x03 0x03>;
-				dma-names = "tx", "rx";
 				power-domains = <0x34 0x00>;
 				interconnects = <0x35 0x01 0x00 0x35 0x04 0x00 0x06 0x02 0x00 0x36 0x22 0x00 0x37 0x02 0x00 0x07 0x01 0x00>;
 				interconnect-names = "qup-core", "qup-config", "qup-memory";
 				#address-cells = <0x01>;
 				#size-cells = <0x00>;
-				status = "disabled";
+				status = "okay";
+
+				haptics@5a {
+					compatible = "awinic,aw8697";
+					reg = <0x5a>;
+					interrupts-extended = <0x55 0x81 0x02>;
+					reset-gpios = <0x55 0x82 0x00>;
+					pinctrl-names = "default";
+					pinctrl-0 = <0x412>;
+					awinic,f0-preset = <0x6a4>;
+					awinic,f0-coefficient = <0x104>;
+					awinic,f0-calibration-percent = <0x07>;
+					awinic,drive-level = <0x26>;
+					awinic,f0-detection-play-time = <0x09>;
+					awinic,f0-detection-wait-time = <0x03>;
+					awinic,f0-detection-repeat = <0x01>;
+					awinic,f0-detection-trace = <0x1f>;
+					awinic,boost-debug = [30 eb d4];
+					awinic,tset = [12];
+					awinic,r-spare = [68];
+					awinic,bemf-upper-threshold = <0x08>;
+					awinic,bemf-lower-threshold = <0x3f8>;
+				};
 			};
 
 			spi@a8c000 {
@@ -2354,7 +2375,7 @@
 			#sound-dai-cells = <0x01>;
 			pinctrl-names = "default";
 			pinctrl-0 = <0x67>;
-			status = "okay";
+			status = "disabled";
 			phandle = <0x68>;
 		};
 
@@ -2373,7 +2394,7 @@
 			#sound-dai-cells = <0x01>;
 			#address-cells = <0x02>;
 			#size-cells = <0x00>;
-			status = "okay";
+			status = "disabled";
 			phandle = <0xec>;
 
 			speaker@0,3 {
@@ -2510,6 +2531,44 @@
 			clocks = <0x65 0x66 0x01 0x65 0x67 0x01>;
 			clock-names = "core", "audio";
 			phandle = <0x6d>;
+
+			lpi-i2s2-active-state {
+				phandle = <0x410>;
+
+				clk-pins {
+					pins = "gpio10";
+					function = "i2s2_clk";
+					drive-strength = <0x08>;
+					slew-rate = <0x01>;
+					bias-disable;
+					output-high;
+				};
+
+				ws-pins {
+					pins = "gpio11";
+					function = "i2s2_ws";
+					drive-strength = <0x08>;
+					slew-rate = <0x01>;
+					bias-disable;
+					output-high;
+				};
+
+				data0-pins {
+					pins = "gpio12";
+					function = "i2s2_data";
+					drive-strength = <0x08>;
+					bias-disable;
+					output-high;
+				};
+
+				data1-pins {
+					pins = "gpio13";
+					function = "i2s2_data";
+					drive-strength = <0x08>;
+					bias-disable;
+					input-enable;
+				};
+			};
 
 			wsa-swr-active-state {
 				phandle = <0x67>;
@@ -4722,7 +4781,9 @@
 					interrupt-names = "usb-plugin", "bat-ov", "wdog-bark", "usbin-icl-change";
 					io-channels = <0xd3 0x07 0xd3 0x08>;
 					io-channel-names = "usbin_i", "usbin_v";
-					status = "disabled";
+					monitored-battery = <0x413>;
+					xiaomi,pps-enable;
+					status = "okay";
 				};
 
 				adc@3100 {
@@ -5313,6 +5374,15 @@
 				phandle = <0x50>;
 			};
 
+			haptics-default-state {
+				pins = "gpio129";
+				function = "gpio";
+				drive-strength = <0x02>;
+				input-enable;
+				bias-pull-up;
+				phandle = <0x412>;
+			};
+
 			qup-i2c12-default-state {
 				pins = "gpio32", "gpio33";
 				function = "qup12";
@@ -5710,12 +5780,14 @@
 			};
 
 			tert-mi2s-active-state {
+				phandle = <0x411>;
 
 				sck-pins {
 					pins = "gpio133";
 					function = "mi2s2_sck";
 					drive-strength = <0x08>;
 					bias-disable;
+					output-high;
 				};
 
 				data0-pins {
@@ -5730,6 +5802,15 @@
 					pins = "gpio135";
 					function = "mi2s2_ws";
 					drive-strength = <0x08>;
+					bias-disable;
+					output-high;
+				};
+
+				data1-pins {
+					pins = "gpio137";
+					function = "mi2s2_data1";
+					drive-strength = <0x08>;
+					bias-disable;
 					output-high;
 				};
 			};
@@ -5903,9 +5984,9 @@
 							#sound-dai-cells = <0x01>;
 							phandle = <0xe5>;
 
-							dai@22 {
-								qcom,sd-lines = <0x00 0x01>;
-								reg = <0x16>;
+							dai@20 {
+								qcom,sd-lines = <0x01>;
+								reg = <0x14>;
 							};
 						};
 
@@ -5936,16 +6017,16 @@
 							iommus = <0x31 0x1801 0x00>;
 							phandle = <0xe4>;
 
-							dai@2 {
-								reg = <0x02>;
+							dai@0 {
+								reg = <0x00>;
 							};
 
 							dai@1 {
 								reg = <0x01>;
 							};
 
-							dai@0 {
-								reg = <0x00>;
+							dai@2 {
+								reg = <0x02>;
 							};
 						};
 					};
@@ -6308,6 +6389,8 @@
 
 	sound {
 		compatible = "qcom,sm8250-sndcard";
+		pinctrl-names = "default";
+		pinctrl-0 = <0x411>;
 		model = "Xiaomi-12X-Harman-Kardon";
 		audio-routing = "IN1_HPHL", "HPHL_OUT", "IN2_HPHR", "HPHR_OUT", "AMIC1", "MIC BIAS1", "AMIC2", "MIC BIAS2", "AMIC3", "MIC BIAS3", "AMIC4", "MIC BIAS3", "AMIC5", "MIC BIAS4", "TX SWR_ADC0", "ADC1_OUTPUT", "TX SWR_ADC1", "ADC2_OUTPUT", "TX SWR_ADC2", "ADC3_OUTPUT", "TX SWR_ADC3", "ADC4_OUTPUT", "TX SWR_DMIC0", "DMIC1_OUTPUT", "TX SWR_DMIC1", "DMIC2_OUTPUT", "TX SWR_DMIC2", "DMIC3_OUTPUT", "TX SWR_DMIC3", "DMIC4_OUTPUT", "TX SWR_DMIC4", "DMIC5_OUTPUT", "TX SWR_DMIC5", "DMIC6_OUTPUT", "TX SWR_DMIC6", "DMIC7_OUTPUT", "TX SWR_DMIC7", "DMIC8_OUTPUT";
 
@@ -6368,10 +6451,10 @@
 		};
 
 		wsa-dai-link {
-			link-name = "Quaternary MI2S Playback";
+			link-name = "Tertiary MI2S Playback";
 
 			cpu {
-				sound-dai = <0xe5 0x16>;
+				sound-dai = <0xe5 0x14>;
 			};
 
 			codec {
@@ -7345,5 +7428,16 @@
 		regulator-always-on;
 		vin-supply = <0xde>;
 		phandle = <0xdf>;
+	};
+
+	battery {
+		compatible = "simple-battery";
+		voltage-min-design-microvolt = <0x33e140>;
+		voltage-max-design-microvolt = <0x43e6d0>;
+		energy-full-design-microwatt-hours = <0x1098180>;
+		charge-full-design-microamp-hours = <0x44aa20>;
+		constant-charge-current-max-microamp = <0x5b8d80>;
+		constant-charge-voltage-max-microvolt = <0x43e6d0>;
+		phandle = <0x413>;
 	};
 };
