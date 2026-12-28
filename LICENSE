@@ -1,0 +1,11 @@
+GNU GENERAL PUBLIC LICENSE
+Version 2, June 1991
+
+SPDX-License-Identifier: GPL-2.0-only
+
+This repository contains mainline Linux bringup code, kernel patches,
+device tree sources, and configuration files for Xiaomi 12X (psyche / L3A).
+
+Kernel modules, patches, and device tree files are licensed under the
+GNU General Public License v2.0 only, matching the Linux kernel.
+See https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html for full text.

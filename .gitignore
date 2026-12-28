@@ -1,0 +1,28 @@
+# Build artifacts
+*.o
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.cmd
+*.order
+Module.symvers
+*.dtb
+*.efi
+*.cpio.gz
+*.apk
+*.tar.gz
+*.img
+*.mbn
+*.bin
+*.fw
+*.tlv
+*.wmfw
+*.log
+
+# Local env / editor
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+*~

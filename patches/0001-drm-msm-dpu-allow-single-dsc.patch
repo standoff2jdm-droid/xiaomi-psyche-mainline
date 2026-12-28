@@ -1,0 +1,33 @@
+From: Xiaomi 12X Mainline Port <noreply@github.com>
+Subject: [PATCH] drm/msm/dpu: support single-DSC (num_dsc=1) topology
+
+Mainline SM8250 DPU currently hardcodes topology->num_dsc = 2 whenever
+dsc_count >= 2, even if the attached panel advertises slice_count == 1.
+
+The Xiaomi 12X (psyche / L3A) CSOT 42_02_0a AMOLED (Novatek NT37701)
+uses 1-slice 1080x12 DSC 1.1 in command mode and rejects 2-slice streams.
+Honor dsc->slice_count == 1 so DPU configures a 1 LM : 1 DSC : 1 INTF
+pipeline matching the panel decoder.
+
+Signed-off-by: Xiaomi 12X Mainline Port <noreply@github.com>
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
+index 000000000000..111111111111 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder.c
+@@ -686,7 +686,9 @@ void dpu_encoder_update_topology(struct drm_encoder *drm_enc,
+ 		 */
+ 		WARN(topology->num_intf > 2,
+ 		     "DSC topology cannot support more than 2 interfaces\n");
+-		if (topology->num_intf >= 2 || dpu_kms->catalog->dsc_count >= 2)
++		if (dsc->slice_count == 1)
++			topology->num_dsc = 1;
++		else if (topology->num_intf >= 2 || dpu_kms->catalog->dsc_count >= 2)
+ 			topology->num_dsc = 2;
+ 		else
+ 			topology->num_dsc = 1;
+-- 
+2.47.0
