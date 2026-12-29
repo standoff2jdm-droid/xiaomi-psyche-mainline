@@ -1,0 +1,1 @@
+SUBSYSTEM=="leds", KERNEL=="*:flash*", RUN+="/bin/chmod 0666 /sys%p/brightness /sys%p/flash_brightness /sys%p/flash_strobe /sys%p/flash_timeout"

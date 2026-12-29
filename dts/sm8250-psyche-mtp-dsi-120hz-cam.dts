@@ -1511,6 +1511,15 @@
 				#size-cells = <0x00>;
 				status = "okay";
 				clock-frequency = <0xf4240>;
+
+				nfc@28 {
+					compatible = "nxp,nxp-nci-i2c";
+					reg = <0x28>;
+					interrupt-parent = <0x55>;
+					interrupts = <0x6f 0x01>;
+					enable-gpios = <0x55 0x53 0x00>;
+					firmware-gpios = <0x55 0x6e 0x00>;
+				};
 			};
 
 			spi@984000 {
@@ -5218,7 +5227,25 @@
 				led-controller@d300 {
 					compatible = "qcom,pm8150l-flash-led", "qcom,spmi-flash-led";
 					reg = <0xd300>;
-					status = "disabled";
+					status = "okay";
+
+					led-0 {
+						function = "flash";
+						color = <0x00>;
+						led-sources = <0x01>;
+						led-max-microamp = <0x7a120>;
+						flash-max-microamp = <0x16e360>;
+						flash-max-timeout-us = <0x138800>;
+					};
+
+					led-1 {
+						function = "flash";
+						color = <0x04>;
+						led-sources = <0x02>;
+						led-max-microamp = <0x7a120>;
+						flash-max-microamp = <0x16e360>;
+						flash-max-timeout-us = <0x138800>;
+					};
 				};
 
 				pwm {

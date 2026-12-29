@@ -26,9 +26,9 @@
 | 👆 Touch               | ST FTS521 (`SPI4` native kernel driver `st-fts521`)                   | ✅     |
 | 🔌 Charge              | `PM8150B` SMB5 (`4.45V` / `6.0A` limits) + UEFI `PsycheChargerApp`    | ⚠️     |
 | 📳 Vibration motor     | Awinic `AW8697` (`aw8695-haptics` + `feedbackd`)                      | ✅     |
-| 🔦 Flashlight          | Not tested yet                                                        | ❌     |
-| 📸 Camera Flash        | Not tested yet                                                        | ❌     |
-| 🏷️ NFC                 | Not tested yet                                                        | ❌     |
+| 🔦 Flashlight          | Dual-LED `PM8150L` (`white:flash` + `amber:flash`, up to 500 mA torch) | ✅     |
+| 📸 Camera Flash        | Dual-LED `PM8150L` (`flash_strobe`, up to 1500 mA / 1280 ms)          | ✅     |
+| 🏷️ NFC                 | NXP `SN100T/SN110T` (`nxp,nxp-nci-i2c @ 0x28`, `VEN=GPIO 83`, NCI 2.0)| ✅     |
 | 📸 Camera              | All 4/4 sensors working in `libcamera` + Adreno 650 GPU SoftISP + GNOME Camera (color/exposure tuning WIP) | ⚠️     |
 | 🧬 Fingerprint scanner | Not started                                                           | ❌     |
 
@@ -48,10 +48,10 @@
 | Feature                | Notes                                                      | Status |
 |------------------------|------------------------------------------------------------|--------|
 | 🧭 Accelerometer       | `lsm6dso` + Phosh auto-rotation (`81-psyche-ssc-accel.rules`) | ✅  |
-| 🧭 Gyroscope           | Not exposed via `iio-sensor-proxy` yet                     | ⚠️     |
+| 🧭 Gyroscope           | `lsm6dso` live XYZ rad/s via `libssc` (`SLPI`; no `iio-sensor-proxy` D-Bus API) | ✅  |
 | 🧭 Light sensor        | `tmd3719` (ALS) + live GNOME 51 auto-brightness            | ✅     |
 | 🧭 Magnetometer        | `ak991x` (compass & magnetometer)                          | ✅     |
-| 🧭 Proximity           | Not tested yet                                             | ❌     |
+| 🧭 Proximity           | No hardware IR prox on `psyche` (uses ultrasonic Elliptic Labs on ADSP) | ⚠️ |
 
 ## 🪵 USB
 
