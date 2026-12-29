@@ -35,8 +35,8 @@
 #define IMX766_REG_ANALOG_GAIN_L	0x0205
 /* Expose linear 1/16x gain (16 = 1.0x .. 256 = 16.0x) for libcamera SoftISP */
 #define IMX766_ANA_GAIN_MIN		16
-#define IMX766_ANA_GAIN_MAX		256
-#define IMX766_ANA_GAIN_DEFAULT		128
+#define IMX766_ANA_GAIN_MAX		352
+#define IMX766_ANA_GAIN_DEFAULT		64
 
 #define IMX766_REG_VTS_H		0x0340
 #define IMX766_REG_VTS_L		0x0341
@@ -236,23 +236,15 @@ static int imx766_set_ctrl(struct v4l2_ctrl *ctrl)
 		imx766_write_reg(imx, 0x0104, 0x00);
 		break;
 	case V4L2_CID_ANALOGUE_GAIN: {
-		/* Sony IMX766: gain = 1024 / (1024 - reg), ctrl->val is gain * 16 (16=1x .. 256=16x) */
+		/* Sony IMX766: gain = 1024 / (1024 - reg), ctrl->val is gain * 16 (16=1x .. 352=22x) */
 		u32 val = max_t(u32, ctrl->val, 16);
 		u32 reg = 1024 - (1024 * 16) / val;
-		/* Apply 1.0x..2.5x digital gain only in true low light (above 10x analog) */
-		u16 dgain = (val > 160) ? ((val * 256) / 160) : 256;
 		if (reg > 978)
 			reg = 978;
-		if (dgain > 0x0280)
-			dgain = 0x0280;
 		imx766_write_reg(imx, 0x0104, 0x01);
 		ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_H, (reg >> 8) & 0x07);
 		if (!ret)
 			ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_L, reg & 0xff);
-		if (!ret) {
-			imx766_write_reg(imx, 0x020e, (dgain >> 8) & 0xff);
-			imx766_write_reg(imx, 0x020f, dgain & 0xff);
-		}
 		imx766_write_reg(imx, 0x0104, 0x00);
 		break;
 	}
