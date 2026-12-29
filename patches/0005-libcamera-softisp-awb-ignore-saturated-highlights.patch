@@ -1,3 +1,18 @@
+diff --git a/include/libcamera/internal/software_isp/swisp_stats.h b/include/libcamera/internal/software_isp/swisp_stats.h
+index d9d0d9b..7c8c61b 100644
+--- a/include/libcamera/internal/software_isp/swisp_stats.h
++++ b/include/libcamera/internal/software_isp/swisp_stats.h
+@@ -43,6 +43,10 @@ struct SwIspStats {
+ 	 * \brief A histogram of luminance values of all the sampled pixels
+ 	 */
+ 	Histogram yHistogram;
++	/**
++	 * \brief Contrast-detection autofocus sharpness measure (horizontal G gradient)
++	 */
++	uint64_t focusMeasure;
+ };
+ 
+ } /* namespace libcamera */
 diff --git a/src/ipa/simple/algorithms/awb.cpp b/src/ipa/simple/algorithms/awb.cpp
 index 05155c8..b44225f 100644
 --- a/src/ipa/simple/algorithms/awb.cpp
@@ -35,14 +50,174 @@ index 05155c8..b44225f 100644
  
  	RGB<double> rgbGains{ { 1 / gains.r(), 1 / gains.g(), 1 / gains.b() } };
  	context.activeState.awb.temperatureK = estimateCCT(rgbGains);
+diff --git a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
+index e26f438..615ec67 100644
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <iterator>
+ #include <list>
+ #include <map>
+@@ -33,6 +34,7 @@
+ #include <libcamera/stream.h>
+ 
+ #include "libcamera/internal/camera.h"
++#include "libcamera/internal/camera_lens.h"
+ #include "libcamera/internal/camera_manager.h"
+ #include "libcamera/internal/camera_sensor.h"
+ #include "libcamera/internal/camera_sensor_properties.h"
+@@ -370,8 +372,19 @@ private:
+ 	void conversionOutputDone(FrameBuffer *buffer);
+ 
+ 	void ispStatsReady(uint32_t frame, uint32_t bufferId);
++	void runContinuousAf(uint32_t frame);
+ 	void metadataReady(uint32_t frame, const ControlList &metadata);
+ 	void setSensorControls(const ControlList &sensorControls);
++
++	enum class AfState { Coarse, Fine, Locked };
++	AfState afState_ = AfState::Coarse;
++	int afStep_ = 0;
++	int afWait_ = 0;
++	int32_t afBestPos_ = 1000;
++	uint64_t afBestMeasure_ = 0;
++	uint64_t afLockedMeasure_ = 0;
++	int afChangeCount_ = 0;
++	uint32_t afLastFrame_ = 0;
+ };
+ 
+ class SimpleCameraConfiguration : public CameraConfiguration
+@@ -1024,8 +1037,100 @@ void SimpleCameraData::conversionOutputDone(FrameBuffer *buffer)
+ 		tryCompleteRequest(request);
+ }
+ 
++extern std::atomic<uint64_t> gSoftIspFocusMeasure;
++
++void SimpleCameraData::runContinuousAf(uint32_t frame)
++{
++	CameraLens *lens = sensor_ ? sensor_->focusLens() : nullptr;
++	if (!lens)
++		return;
++
++	/* Reset CDAF on new stream start (frame wrapped back to 0) */
++	if (frame < afLastFrame_ || frame <= 2) {
++		afState_ = AfState::Coarse;
++		afStep_ = 0;
++		afWait_ = 0;
++		afBestMeasure_ = 0;
++		afChangeCount_ = 0;
++	}
++	afLastFrame_ = frame;
++
++	const bool isAk73 = lens->model().find("ak73") != std::string::npos;
++	const int32_t coarseAk[] = { 600, 900, 1200, 1500, 1800, 2200, 2600, 3000, 3400 };
++	const int32_t coarseDw[] = { 100, 200, 300, 400, 500, 600, 700, 800, 900 };
++	const int32_t *coarse = isAk73 ? coarseAk : coarseDw;
++	const int coarseN = 9;
++	const int32_t fineStep = isAk73 ? 80 : 25;
++	const int32_t maxPos = isAk73 ? 4095 : 1023;
++	const uint64_t measure = gSoftIspFocusMeasure.load(std::memory_order_relaxed);
++
++	if (afState_ == AfState::Coarse) {
++		if (afWait_ == 0) {
++			lens->setFocusPosition(coarse[afStep_]);
++			afWait_ = 2; /* wait 2 frames for VCM to settle */
++			return;
++		}
++		if (--afWait_ > 0)
++			return;
++		if (measure > afBestMeasure_) {
++			afBestMeasure_ = measure;
++			afBestPos_ = coarse[afStep_];
++		}
++		afStep_++;
++		if (afStep_ >= coarseN) {
++			afState_ = AfState::Fine;
++			afStep_ = -2;
++			afWait_ = 0;
++			afBestMeasure_ = 0;
++		}
++	} else if (afState_ == AfState::Fine) {
++		int32_t pos = std::clamp(afBestPos_ + afStep_ * fineStep, 0, maxPos);
++		if (afWait_ == 0) {
++			lens->setFocusPosition(pos);
++			afWait_ = 2;
++			return;
++		}
++		if (--afWait_ > 0)
++			return;
++		if (measure > afBestMeasure_) {
++			afBestMeasure_ = measure;
++			afBestPos_ = pos;
++		}
++		afStep_++;
++		if (afStep_ > 2) {
++			lens->setFocusPosition(afBestPos_);
++			afLockedMeasure_ = afBestMeasure_;
++			afState_ = AfState::Locked;
++			afChangeCount_ = 0;
++			LOG(SimplePipeline, Info)
++				<< "CDAF locked " << lens->model()
++				<< " at pos=" << afBestPos_
++				<< " measure=" << afLockedMeasure_;
++		}
++	} else {
++		/* Locked: re-trigger CDAF if scene sharpness changes by >25% for 12 frames */
++		if (afLockedMeasure_ > 0) {
++			uint64_t diff = measure > afLockedMeasure_
++						? (measure - afLockedMeasure_)
++						: (afLockedMeasure_ - measure);
++			if (diff * 4 > afLockedMeasure_) {
++				if (++afChangeCount_ >= 12) {
++					afState_ = AfState::Coarse;
++					afStep_ = 0;
++					afWait_ = 0;
++					afBestMeasure_ = 0;
++					afChangeCount_ = 0;
++				}
++			} else {
++				afChangeCount_ = 0;
++			}
++		}
++	}
++}
++
+ void SimpleCameraData::ispStatsReady(uint32_t frame, uint32_t bufferId)
+ {
++	runContinuousAf(frame);
+ 	swIsp_->processStats(frame, bufferId,
+ 			     delayedCtrls_->get(frame));
+ }
 diff --git a/src/libcamera/software_isp/swstats_cpu.cpp b/src/libcamera/software_isp/swstats_cpu.cpp
-index 7fb77ce..718c94f 100644
+index 7fb77ce..09a115e 100644
 --- a/src/libcamera/software_isp/swstats_cpu.cpp
 +++ b/src/libcamera/software_isp/swstats_cpu.cpp
-@@ -179,14 +179,21 @@ static constexpr unsigned int kBlueYMul = 29; /* 0.114 * 256 */
- 	uint64_t sumG = 0;                \
- 	uint64_t sumB = 0;
+@@ -11,6 +11,7 @@
  
+ #include "libcamera/internal/software_isp/swstats_cpu.h"
+ 
++#include <atomic>
+ #include <libcamera/base/log.h>
+ 
+ #include <libcamera/stream.h>
+@@ -159,6 +160,8 @@ namespace libcamera {
+ 
+ LOG_DEFINE_CATEGORY(SwStatsCpu)
+ 
++std::atomic<uint64_t> gSoftIspFocusMeasure{ 0 };
++
+ SwStatsCpu::SwStatsCpu(const CameraManager &cm)
+ 	: sharedStats_("softIsp_stats"), bench_(cm, "CPU stats")
+ {
+@@ -177,22 +180,37 @@ static constexpr unsigned int kBlueYMul = 29; /* 0.114 * 256 */
+                                           \
+ 	uint64_t sumR = 0;                \
+ 	uint64_t sumG = 0;                \
+-	uint64_t sumB = 0;
+-
 -#define SWSTATS_ACCUMULATE_LINE_STATS(div) \
 -	sumR += r;                         \
 -	sumG += g;                         \
@@ -51,6 +226,10 @@ index 7fb77ce..718c94f 100644
 -	yVal = r * kRedYMul;               \
 -	yVal += g * kGreenYMul;            \
 -	yVal += b * kBlueYMul;             \
++	uint64_t sumB = 0;                \
++	uint64_t focusM = 0;              \
++	int prevG = -1;
++
 +#define SWSTATS_ACCUMULATE_LINE_STATS(div)                                 \
 +	if (r < 235 * (div) && g < 235 * (div) && b < 235 * (div)) {       \
 +		sumR += r;                                                 \
@@ -62,10 +241,51 @@ index 7fb77ce..718c94f 100644
 +		sumG += 16 * (div);                                        \
 +		sumB += 16 * (div);                                        \
 +	}                                                                  \
++	if (prevG >= 0) {                                                  \
++		int d = static_cast<int>(g) - prevG;                       \
++		focusM += (d < 0 ? -d : d);                                \
++	}                                                                  \
++	prevG = static_cast<int>(g);                                       \
 +                                                                           \
 +	yVal = r * kRedYMul;                                               \
 +	yVal += g * kGreenYMul;                                            \
 +	yVal += b * kBlueYMul;                                             \
  	stats.yHistogram[yVal * SwIspStats::kYHistogramSize / (256 * 256 * (div))]++;
  
- #define SWSTATS_FINISH_LINE_STATS() \
+-#define SWSTATS_FINISH_LINE_STATS() \
+-	stats.sum_.r() += sumR;     \
+-	stats.sum_.g() += sumG;     \
+-	stats.sum_.b() += sumB;
++#define SWSTATS_FINISH_LINE_STATS()       \
++	stats.sum_.r() += sumR;           \
++	stats.sum_.g() += sumG;           \
++	stats.sum_.b() += sumB;           \
++	stats.focusMeasure += focusM;
+ 
+ void SwStatsCpu::statsBGGR8Line0(const uint8_t *src[], SwIspStats &stats)
+ {
+@@ -392,6 +410,7 @@ void SwStatsCpu::startFrame(uint32_t frame)
+ 	for (auto &s : stats_) {
+ 		s.sum_ = RGB<uint64_t>({ 0, 0, 0 });
+ 		s.yHistogram.fill(0);
++		s.focusMeasure = 0;
+ 	}
+ }
+ 
+@@ -409,13 +428,16 @@ void SwStatsCpu::finishFrame(uint32_t frame, uint32_t bufferId)
+ 	if (valid) {
+ 		sharedStats_->sum_ = RGB<uint64_t>({ 0, 0, 0 });
+ 		sharedStats_->yHistogram.fill(0);
++		sharedStats_->focusMeasure = 0;
+ 		for (const auto &s : stats_) {
+ 			sharedStats_->sum_ += s.sum_;
++			sharedStats_->focusMeasure += s.focusMeasure;
+ 			for (unsigned int j = 0; j < SwIspStats::kYHistogramSize; j++)
+ 				sharedStats_->yHistogram[j] += s.yHistogram[j];
+ 		}
+ 
+ 		sharedStats_->sum_ >>= sumShift_;
++		gSoftIspFocusMeasure.store(sharedStats_->focusMeasure, std::memory_order_relaxed);
+ 	}
+ 
+ 	sharedStats_->valid = valid;

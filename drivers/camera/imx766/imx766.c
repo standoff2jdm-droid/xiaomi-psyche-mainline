@@ -239,12 +239,29 @@ static int imx766_set_ctrl(struct v4l2_ctrl *ctrl)
 		/* Sony IMX766: gain = 1024 / (1024 - reg), ctrl->val is gain * 16 (16=1x .. 352=22x) */
 		u32 val = max_t(u32, ctrl->val, 16);
 		u32 reg = 1024 - (1024 * 16) / val;
+		/* Symmetric 4-channel digital gain (GR, R, B, GB) for bright indoor scenes without tint */
+		u16 dgain = (val > 96) ? ((val * 256) / 96) : 256;
 		if (reg > 978)
 			reg = 978;
+		if (dgain > 0x0300)
+			dgain = 0x0300;
 		imx766_write_reg(imx, 0x0104, 0x01);
 		ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_H, (reg >> 8) & 0x07);
 		if (!ret)
 			ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_L, reg & 0xff);
+		if (!ret) {
+			/* Write ALL 4 Bayer channels equally: 0x020e=GR, 0x0210=R, 0x0212=B, 0x0214=GB */
+			u8 dh = (dgain >> 8) & 0xff;
+			u8 dl = dgain & 0xff;
+			imx766_write_reg(imx, 0x020e, dh);
+			imx766_write_reg(imx, 0x020f, dl);
+			imx766_write_reg(imx, 0x0210, dh);
+			imx766_write_reg(imx, 0x0211, dl);
+			imx766_write_reg(imx, 0x0212, dh);
+			imx766_write_reg(imx, 0x0213, dl);
+			imx766_write_reg(imx, 0x0214, dh);
+			imx766_write_reg(imx, 0x0215, dl);
+		}
 		imx766_write_reg(imx, 0x0104, 0x00);
 		break;
 	}
