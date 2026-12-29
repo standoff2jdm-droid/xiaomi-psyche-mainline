@@ -23,13 +23,13 @@
 | 🪵 USB                 | USB-Host (OTG) active for booting Linux from flash drive              | ✅     |
 | 🔊 Audio               | Dual `CS35L41` Harman Kardon Stereo + `WCD9380` internal mic          | ✅     |
 | 🧭 Sensors             | `lsm6dso`, `tmd3719`, `ak991x` via SLPI + patched `hexagonrpcd`       | ✅     |
-| 👆 Touch               | ST FTS521 (`SPI4` + `psyche-fts-touch` daemon)                        | ✅     |
+| 👆 Touch               | ST FTS521 (`SPI4` native kernel driver `st-fts521`)                   | ✅     |
 | 🔌 Charge              | `PM8150B` SMB5 (`4.45V` / `6.0A` limits) + UEFI `PsycheChargerApp`    | ⚠️     |
 | 📳 Vibration motor     | Awinic `AW8697` (`aw8695-haptics` + `feedbackd`)                      | ✅     |
 | 🔦 Flashlight          | Not tested yet                                                        | ❌     |
 | 📸 Camera Flash        | Not tested yet                                                        | ❌     |
 | 🏷️ NFC                 | Not tested yet                                                        | ❌     |
-| 📸 Camera              | Not started                                                           | ❌     |
+| 📸 Camera              | All 4/4 sensors working in `libcamera` + Adreno 650 GPU SoftISP + GNOME Camera (color/exposure tuning WIP) | ⚠️     |
 | 🧬 Fingerprint scanner | Not started                                                           | ❌     |
 
 # Detailed status
@@ -81,3 +81,12 @@
 | 🔌 Linux Charger (`PM8150B`) | `qcom_smbx` SMB5 (`4.45V` / `6.0A` configured)             | ✅     |
 | ⚡ USB-C PD / Xiaomi MiPPS   | `typec@1500` ready in DT; disabled while booting from OTG  | ⚠️     |
 | 🔋 UEFI Offline Charging UI  | Custom AMOLED `PsycheChargerApp` in Mu-Silicium UEFI       | ✅     |
+
+## 📸 Cameras (`qcom-camss` + `libcamera 0.7.2` + Adreno 650 GPU SoftISP)
+
+| Sensor                        | Interface & Bus                                      | Notes                                                          | Status |
+|-------------------------------|------------------------------------------------------|----------------------------------------------------------------|--------|
+| 📷 50 MP Main (`IMX766`)      | `cci0/bus0 @ 0x10`, `csiphy1` (**3-trio MIPI C-PHY**)| ~117 FPS @ `1920×1080`; exposure/AWB calibration & 12MP WIP    | ⚠️     |
+| 📷 13 MP Ultra-Wide (`OV13B10`)| `cci1/bus1 @ 0x36`, `csiphy0` (4-lane D-PHY)        | 60–137 FPS; AWB/color tuning WIP                               | ⚠️     |
+| 📷 5 MP Tele-Macro (`S5K5E9`) | `cci0/bus1 @ 0x2d`, `csiphy2` (2-lane D-PHY)         | 30 FPS @ `2592×1944`; AWB/color tuning WIP                     | ⚠️     |
+| 🤳 32 MP Front (`OV32B40`)    | `cci1/bus1 @ 0x10`, `csiphy5` (4-lane D-PHY)         | 120 FPS @ `1280×720`; higher-res mode & AWB tuning WIP         | ⚠️     |
