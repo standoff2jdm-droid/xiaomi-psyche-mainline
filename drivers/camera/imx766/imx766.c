@@ -44,14 +44,18 @@
 #define IMX766_REG_VTS_L		0x0341
 #define IMX766_VTS_MAX			0x7fff
 
-#define IMX766_LINK_FREQ_560MHZ		560000000ULL
-#define IMX766_PIXEL_RATE		448000000ULL
+#define IMX766_LINK_FREQ_835MHZ		835200000ULL
+#define IMX766_PIXEL_RATE		4000000000ULL
 #define IMX766_XCLK_FREQ		19200000
 
 #define IMX766_NATIVE_WIDTH		8192
 #define IMX766_NATIVE_HEIGHT		6144
 
 #define BU24618_I2C_ADDR		0x3e
+#define IMX766_EEPROM_I2C_ADDR		0x50
+#define IMX766_EEPROM_OIS_FLAG_ADDR	0x20ee
+#define IMX766_EEPROM_OIS_CAL_ADDR	0x20f0
+#define IMX766_EEPROM_OIS_CAL_LEN	38 /* 19 x 16-bit words -> BU24618 0x1dc0..0x1de4 */
 #define BU24618_FW_PROG			"qcom/sm8250/psyche_wide_bu24618_ois.prog"
 #define BU24618_FW_COEFF		"qcom/sm8250/psyche_wide_bu24618_ois.coeff"
 #define BU24618_FW_MEM			"qcom/sm8250/psyche_wide_bu24618_ois.mem"
@@ -67,13 +71,14 @@ static const char * const imx766_supply_names[] = {
 #define IMX766_NUM_SUPPLIES ARRAY_SIZE(imx766_supply_names)
 
 static const s64 link_freq_menu_items[] = {
-	IMX766_LINK_FREQ_560MHZ,
+	IMX766_LINK_FREQ_835MHZ,
 };
 
 struct imx766_mode {
 	u32 width;
 	u32 height;
 	u32 hts;
+	u32 vts_min;
 	u32 vts_def;
 	const struct imx766_reg *regs;
 	u32 num_regs;
@@ -84,7 +89,8 @@ static const struct imx766_mode supported_modes[] = {
 		.width = 2048,
 		.height = 1536,
 		.hts = 11136,
-		.vts_def = 4656, /* Full-FOV 4:3 (4x4 binned from 8192x6144), 30 fps */
+		.vts_min = 2328,
+		.vts_def = 2328, /* Full-FOV 4:3 (4x4 binned), 60 fps */
 		.regs = imx766_mode_1920x1080_regs,
 		.num_regs = ARRAY_SIZE(imx766_mode_1920x1080_regs),
 	},
@@ -92,9 +98,19 @@ static const struct imx766_mode supported_modes[] = {
 		.width = 1920,
 		.height = 1080,
 		.hts = 11136,
-		.vts_def = 4656, /* 16:9 30 fps default (supports up to 60/120 fps via vblank) */
+		.vts_min = 1164,
+		.vts_def = 2328, /* 1080p 16:9, 60 fps default (supports up to 120 fps) */
 		.regs = imx766_mode_1920x1080_regs,
 		.num_regs = ARRAY_SIZE(imx766_mode_1920x1080_regs),
+	},
+	{
+		.width = 4096,
+		.height = 3072,
+		.hts = 15616,
+		.vts_min = 3224,
+		.vts_def = 3224, /* 12.6MP 4:3 / 4K UHD (2x2 QBC binned), ~24 fps */
+		.regs = imx766_mode_4096x3072_regs,
+		.num_regs = ARRAY_SIZE(imx766_mode_4096x3072_regs),
 	},
 };
 
@@ -333,7 +349,7 @@ static int imx766_init_controls(struct imx766 *imx)
 		imx->hblank->flags |= V4L2_CTRL_FLAG_READ_ONLY;
 
 	imx->vblank = v4l2_ctrl_new_std(hdl, &imx766_ctrl_ops, V4L2_CID_VBLANK,
-					mode->vts_def - mode->height,
+					mode->vts_min - mode->height,
 					IMX766_VTS_MAX - mode->height,
 					1, mode->vts_def - mode->height);
 
@@ -425,10 +441,15 @@ static int imx766_set_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *sd_s
 	*v4l2_subdev_state_get_format(sd_state, fmt->pad) = fmt->format;
 	if (fmt->which == V4L2_SUBDEV_FORMAT_ACTIVE) {
 		imx->cur_mode = mode;
+		__v4l2_ctrl_modify_range(imx->hblank,
+					 mode->hts - mode->width,
+					 mode->hts - mode->width,
+					 1, mode->hts - mode->width);
 		__v4l2_ctrl_modify_range(imx->vblank,
-					 mode->vts_def - mode->height,
+					 mode->vts_min - mode->height,
 					 IMX766_VTS_MAX - mode->height,
 					 1, mode->vts_def - mode->height);
+		__v4l2_ctrl_s_ctrl(imx->vblank, mode->vts_def - mode->height);
 	}
 	mutex_unlock(&imx->mutex);
 	return 0;
@@ -446,14 +467,31 @@ static int imx766_ois_write_reg(struct i2c_adapter *adap, u16 reg, u8 val)
 	return i2c_transfer(adap, &msg, 1) == 1 ? 0 : -EIO;
 }
 
-static int imx766_ois_read_reg(struct i2c_adapter *adap, u16 reg, u8 *val)
+static int imx766_ois_write_reg16(struct i2c_adapter *adap, u16 reg, u16 val)
+{
+	u8 buf[4] = { reg >> 8, reg & 0xff, val >> 8, val & 0xff };
+	struct i2c_msg msg = {
+		.addr = BU24618_I2C_ADDR,
+		.flags = 0,
+		.len = sizeof(buf),
+		.buf = buf,
+	};
+	return i2c_transfer(adap, &msg, 1) == 1 ? 0 : -EIO;
+}
+
+static int imx766_ois_read_regs(struct i2c_adapter *adap, u16 reg, u8 *val, size_t len)
 {
 	u8 addr_buf[2] = { reg >> 8, reg & 0xff };
 	struct i2c_msg msgs[2] = {
 		{ .addr = BU24618_I2C_ADDR, .flags = 0, .len = 2, .buf = addr_buf },
-		{ .addr = BU24618_I2C_ADDR, .flags = I2C_M_RD, .len = 1, .buf = val },
+		{ .addr = BU24618_I2C_ADDR, .flags = I2C_M_RD, .len = len, .buf = val },
 	};
 	return i2c_transfer(adap, msgs, 2) == 2 ? 0 : -EIO;
+}
+
+static int imx766_ois_read_reg(struct i2c_adapter *adap, u16 reg, u8 *val)
+{
+	return imx766_ois_read_regs(adap, reg, val, 1);
 }
 
 static bool imx766_ois_wait_ready(struct i2c_adapter *adap, int timeout_ms)
@@ -461,10 +499,10 @@ static bool imx766_ois_wait_ready(struct i2c_adapter *adap, int timeout_ms)
 	u8 status = 0;
 	int i;
 
-	for (i = 0; i < timeout_ms / 10; i++) {
+	for (i = 0; i < timeout_ms / 5; i++) {
 		if (!imx766_ois_read_reg(adap, 0x6024, &status) && status == 0x01)
 			return true;
-		msleep(10);
+		usleep_range(5000, 6000);
 	}
 	return false;
 }
@@ -504,23 +542,64 @@ static int imx766_ois_load_fw_part(struct imx766 *imx, struct i2c_adapter *adap,
 	return ret;
 }
 
+static int imx766_eeprom_read(struct i2c_adapter *adap, u16 reg, u8 *buf, size_t len)
+{
+	size_t i;
+
+	for (i = 0; i < len; i += 8) {
+		size_t chunk = min_t(size_t, 8, len - i);
+		u16 addr = reg + i;
+		u8 addr_buf[2] = { addr >> 8, addr & 0xff };
+		struct i2c_msg msgs[2] = {
+			{ .addr = IMX766_EEPROM_I2C_ADDR, .flags = 0, .len = 2, .buf = addr_buf },
+			{ .addr = IMX766_EEPROM_I2C_ADDR, .flags = I2C_M_RD, .len = chunk, .buf = buf + i },
+		};
+		if (i2c_transfer(adap, msgs, 2) != 2)
+			return -EIO;
+	}
+	return 0;
+}
+
+static bool imx766_ois_load_eeprom_calib(struct i2c_adapter *adap)
+{
+	u8 flag = 0;
+	u8 cal[IMX766_EEPROM_OIS_CAL_LEN];
+	size_t i;
+
+	if (imx766_eeprom_read(adap, IMX766_EEPROM_OIS_FLAG_ADDR, &flag, 1) || flag != 0x01)
+		return false;
+
+	if (imx766_eeprom_read(adap, IMX766_EEPROM_OIS_CAL_ADDR, cal, sizeof(cal)))
+		return false;
+
+	/* Write 19 factory 16-bit OIS calibration registers to BU24618 0x1dc0..0x1de4 */
+	for (i = 0; i < sizeof(cal); i += 2) {
+		u16 val = (cal[i] << 8) | cal[i + 1];
+
+		if (imx766_ois_write_reg16(adap, 0x1dc0 + i, val))
+			return false;
+	}
+	return true;
+}
+
 static void imx766_ois_work_fn(struct work_struct *work)
 {
 	struct imx766 *imx = container_of(work, struct imx766, ois_work);
 	struct i2c_client *client = v4l2_get_subdevdata(&imx->sd);
 	struct i2c_adapter *adap = client->adapter;
-	u8 status = 0;
+	u8 r6020_27[8] = { 0 };
+	bool cal_ok;
 	int ret;
 
 	if (!imx->streaming)
 		return;
 
 	/* Verify BU24618 responds on i2c-20 @ 0x3e */
-	if (imx766_ois_read_reg(adap, 0x6024, &status))
+	if (!imx766_ois_wait_ready(adap, 100))
 		return;
 
 	imx766_ois_write_reg(adap, 0xf010, 0x00);
-	msleep(20);
+	usleep_range(500, 1000);
 
 	ret = imx766_ois_load_fw_part(imx, adap, BU24618_FW_PROG, 0x0000);
 	if (ret)
@@ -528,29 +607,59 @@ static void imx766_ois_work_fn(struct work_struct *work)
 	ret = imx766_ois_load_fw_part(imx, adap, BU24618_FW_COEFF, 0x1b40);
 	if (ret)
 		return;
+	cal_ok = imx766_ois_load_eeprom_calib(adap);
 	imx766_ois_load_fw_part(imx, adap, BU24618_FW_MEM, 0x4000);
 
+	/* Start DSP and wait READY */
 	imx766_ois_write_reg(adap, 0xf006, 0x00);
+	usleep_range(1000, 1500);
 	if (!imx766_ois_wait_ready(adap, 300) || !imx->streaming)
 		return;
 
-	imx766_ois_write_reg(adap, 0x614f, 0x00);
+	/* Exact BU24618 init + Servo ON (takes ~1.07s to center/calibrate) */
+	imx766_ois_write_reg(adap, 0x614f, 0x01);
 	imx766_ois_wait_ready(adap, 200);
 	imx766_ois_write_reg(adap, 0x6020, 0x01); /* Servo ON */
-	imx766_ois_wait_ready(adap, 1500);
-	if (!imx->streaming)
+	msleep(20);
+	if (!imx766_ois_wait_ready(adap, 2000) || !imx->streaming)
 		return;
+
 	imx766_ois_write_reg(adap, 0x617c, 0x00);
 	imx766_ois_wait_ready(adap, 200);
-	imx766_ois_write_reg(adap, 0x617d, 0x00);
+	imx766_ois_write_reg(adap, 0x617d, 0x5e);
 	imx766_ois_wait_ready(adap, 200);
-	imx766_ois_write_reg(adap, 0x617e, 0x00);
+	imx766_ois_write_reg16(adap, 0x617e, 0x0048);
 	imx766_ois_wait_ready(adap, 200);
-	imx766_ois_write_reg(adap, 0x6023, 0x00); /* Movie OIS mode */
+
+	/* Configure auxiliary OIS gyro (LSM6DSO OIS SPI) via BU24618 bridge */
+	imx766_ois_write_reg(adap, 0x6023, 0x02);
 	imx766_ois_wait_ready(adap, 200);
-	imx766_ois_write_reg(adap, 0x6020, 0x02); /* OIS ON */
-	if (imx766_ois_wait_ready(adap, 300))
-		dev_info(imx->dev, "BU24618 OIS firmware loaded and SERVO+OIS ON\n");
+	imx766_ois_write_reg(adap, 0x602c, 0x70);
+	imx766_ois_write_reg(adap, 0x602d, 0x21);
+	imx766_ois_write_reg(adap, 0x602c, 0x71);
+	imx766_ois_write_reg(adap, 0x602d, 0x00);
+	imx766_ois_write_reg(adap, 0x602c, 0x72);
+	imx766_ois_write_reg(adap, 0x602d, 0x00);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x602a, 0x00);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x6023, 0x00);
+	imx766_ois_wait_ready(adap, 200);
+
+	/* Enable OIS stabilization mode (Servo + Gyro OIS ON) */
+	imx766_ois_write_reg(adap, 0x6021, 0x6b);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x618e, 0x38);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x6025, 0x90);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x6020, 0x02);
+	if (imx766_ois_wait_ready(adap, 500)) {
+		imx766_ois_read_regs(adap, 0x6020, r6020_27, 8);
+		dev_info(imx->dev,
+			 "BU24618 OIS active (cal=%d): mode=%02x gyro=%02x ready=%02x state=%02x\n",
+			 cal_ok, r6020_27[1], r6020_27[3], r6020_27[4], r6020_27[5]);
+	}
 }
 
 static int imx766_set_stream(struct v4l2_subdev *sd, int enable)
@@ -574,6 +683,28 @@ static int imx766_set_stream(struct v4l2_subdev *sd, int enable)
 		ret = imx766_write_regs(imx, imx->cur_mode->regs, imx->cur_mode->num_regs);
 		if (ret)
 			goto err_pm;
+		/* Tuned 4096x3072 PLL (IVT=256 / IOP=304, 1.19x ratio) with VFE0 @ 680MHz -> 26 fps */
+		if (imx->cur_mode->width == 4096) {
+			imx766_write_reg(imx, 0x0306, 0x01);
+			imx766_write_reg(imx, 0x0307, 0x00);
+			imx766_write_reg(imx, 0x030e, 0x01);
+			imx766_write_reg(imx, 0x030f, 0x30);
+		}
+		/* 4K UHD 16:9 3840x2160 (centered crop from 4096x3072 2x2 QBC mode) */
+		if (imx->cur_mode->width == 3840) {
+			imx766_write_reg(imx, 0x0408, 0x00);
+			imx766_write_reg(imx, 0x0409, 0x80); /* x_offset = 128 */
+			imx766_write_reg(imx, 0x040a, 0x01);
+			imx766_write_reg(imx, 0x040b, 0xc8); /* y_offset = 456 */
+			imx766_write_reg(imx, 0x040c, 0x0f);
+			imx766_write_reg(imx, 0x040d, 0x00); /* 3840 */
+			imx766_write_reg(imx, 0x040e, 0x08);
+			imx766_write_reg(imx, 0x040f, 0x70); /* 2160 */
+			imx766_write_reg(imx, 0x034c, 0x0f);
+			imx766_write_reg(imx, 0x034d, 0x00);
+			imx766_write_reg(imx, 0x034e, 0x08);
+			imx766_write_reg(imx, 0x034f, 0x70);
+		}
 		/* Full-FOV 4:3 2048x1536 mode (uncropped 4x4 binning from 8192x6144) */
 		if (imx->cur_mode->width == 2048) {
 			imx766_write_reg(imx, 0x0346, 0x00);

@@ -1,0 +1,59 @@
+From: Xiaomi 12X Mainline Port <psyche-mainline@local>
+Subject: [PATCH] media: qcom: camss: sm8250: preserve VFE0/VFE1 turbo clocks and clamp AREG OPP
+
+On SM8250 (Titan 480), `csid_res_8250` includes the parent `vfe0`/`vfe1`
+and `vfe0_areg`/`vfe1_areg` clocks. `csid_set_clock_rates()` unconditionally
+resets non-csi clocks to `clock->freq[0]` (350 MHz for vfe0, 100 MHz for
+vfe0_areg), clobbering the higher OPP configured by `vfe_set_clock_rates()`
+and causing `RDI 0 ccif violation` on high-bandwidth 3-trio C-PHY streams
+(such as Sony IMX766 4096x3072 2x2 QBC).
+
+In addition, `vfe_set_clock_rates()` and `vfe_check_clock_rates()` reject
+high pixel rates with `-EINVAL`/`-EBUSY` once `vfe0_areg` reaches its
+400 MHz ceiling even though `vfe0` supports up to 720 MHz.
+
+Skip clobbering `vfe0`/`vfe1`/`vfe0_areg`/`vfe1_areg` in
+`csid_set_clock_rates()` and clamp `min_rate` to each clock's highest
+supported OPP in `vfe_set_clock_rates()` and `vfe_check_clock_rates()`.
+
+--- a/drivers/media/platform/qcom/camss/camss-csid.c
++++ b/drivers/media/platform/qcom/camss/camss-csid.c
+@@ -590,7 +590,11 @@ static int csid_set_clock_rates(struct csid_device *csid)
+ 				dev_err(dev, "clk set rate failed: %d\n", ret);
+ 				return ret;
+ 			}
+-		} else if (clock->nfreqs) {
++		} else if (clock->nfreqs &&
++			   strcmp(clock->name, "vfe0") &&
++			   strcmp(clock->name, "vfe1") &&
++			   strcmp(clock->name, "vfe0_areg") &&
++			   strcmp(clock->name, "vfe1_areg")) {
+ 			clk_set_rate(clock->clk, clock->freq[0]);
+ 		}
+ 	}
+--- a/drivers/media/platform/qcom/camss/camss-vfe.c
++++ b/drivers/media/platform/qcom/camss/camss-vfe.c
+@@ -991,11 +991,8 @@ static int vfe_set_clock_rates(struct vfe_device *vfe)
+ 				if (min_rate < clock->freq[j])
+ 					break;
+ 
+-			if (j == clock->nfreqs) {
+-				dev_err(dev,
+-					"Pixel clock is too high for VFE");
+-				return -EINVAL;
+-			}
++			if (j == clock->nfreqs)
++				j = clock->nfreqs - 1;
+ 
+ 			/* if sensor pixel clock is not available */
+ 			/* set highest possible VFE clock rate */
+@@ -1066,6 +1063,9 @@ static int vfe_check_clock_rates(struct vfe_device *vfe)
+ 
+ 			camss_add_clock_margin(&min_rate);
+ 
++			if (min_rate > clock->freq[clock->nfreqs - 1])
++				min_rate = clock->freq[clock->nfreqs - 1];
++
+ 			rate = clk_get_rate(clock->clk);
+ 			if (rate < min_rate)
+ 				return -EBUSY;

@@ -10,6 +10,7 @@
   <a href="status-ru.md"><img src="https://img.shields.io/badge/Display-120Hz%20AMOLED%20DSC-brightgreen.svg?style=flat-square" alt="Display"></a>
   <a href="status-ru.md"><img src="https://img.shields.io/badge/Audio-Harman%20Kardon%20Stereo%20%2B%20Mic-brightgreen.svg?style=flat-square" alt="Audio"></a>
   <a href="status-ru.md"><img src="https://img.shields.io/badge/Sensors%20%26%20Haptics-SLPI%20%2B%20AW8697-brightgreen.svg?style=flat-square" alt="Sensors"></a>
+  <a href="status-ru.md"><img src="https://img.shields.io/badge/Cameras-4%2F4%20(4K%20%2B%20OIS%20%2B%20AF)-brightgreen.svg?style=flat-square" alt="Cameras"></a>
   <a href="https://github.com/standoff2jdm-droid/xiaomi-psyche-mainline/releases"><img src="https://img.shields.io/badge/Release-v0.2--alpha-blueviolet.svg?style=flat-square" alt="Release"></a>
 </p>
 
@@ -48,6 +49,7 @@
 - [**`🧭 Патч hexagonrpcd для SLPI-датчиков`**](../../patches/0003-hexagonrpcd-psyche-sns-reg.patch) и [**`udev-правило автоповорота`**](../../configs/udev/81-psyche-ssc-accel.rules)
 - [**`🔋 UEFI-приложение оффлайн-зарядки (PsycheChargerApp)`**](../../uefi/PsycheChargerApp/PsycheChargerApp.c)
 - [**`🧩 Патч ядра 1-DSC DPU`**](../../patches/0001-drm-msm-dpu-allow-single-dsc.patch)
+- [**`📸 Все 4/4 драйвера камер (IMX766 OIS+C-PHY, OV13B10, OV32B40, S5K5E9)`**](../../drivers/camera/) и [**`патч qcom-camss VFE0 680 МГц`**](../../patches/0006-media-qcom-camss-sm8250-vfe0-clock-clamp.patch)
 - [**`👆 Демон тачскрина ST FTS521`**](../../touch/psyche-fts-touch.c)
 
 ## Мейнтейнер

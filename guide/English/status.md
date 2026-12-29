@@ -29,7 +29,7 @@
 | 🔦 Flashlight          | Dual-LED `PM8150L` (`white:flash` + `amber:flash`, up to 500 mA torch) | ✅     |
 | 📸 Camera Flash        | Dual-LED `PM8150L` (`flash_strobe`, up to 1500 mA / 1280 ms)          | ✅     |
 | 🏷️ NFC                 | NXP `SN100T/SN110T` (`nxp,nxp-nci-i2c @ 0x28`, `VEN=GPIO 83`, NCI 2.0)| ✅     |
-| 📸 Camera              | All 4/4 sensors working in `libcamera` + Adreno 650 GPU SoftISP + GNOME Camera (color/exposure tuning WIP) | ⚠️     |
+| 📸 Camera              | All 4/4 sensors working (`IMX766` 12.6MP/4K26 + 1080p60 + OIS + AF, `OV13B10` 13MP/4K30 + 1080p60, `OV32B40` 1080p50, `S5K5E9` 5MP30 + AF) | ✅     |
 | 🧬 Fingerprint scanner | Not started                                                           | ❌     |
 
 # Detailed status
@@ -82,11 +82,11 @@
 | ⚡ USB-C PD / Xiaomi MiPPS   | `typec@1500` ready in DT; disabled while booting from OTG  | ⚠️     |
 | 🔋 UEFI Offline Charging UI  | Custom AMOLED `PsycheChargerApp` in Mu-Silicium UEFI       | ✅     |
 
-## 📸 Cameras (`qcom-camss` + `libcamera 0.7.2` + Adreno 650 GPU SoftISP)
+## 📸 Cameras (`qcom-camss` 680 MHz VFE0 + `libcamera 0.7.2` + Adreno 650 GPU SoftISP)
 
 | Sensor                        | Interface & Bus                                      | Notes                                                          | Status |
 |-------------------------------|------------------------------------------------------|----------------------------------------------------------------|--------|
-| 📷 50 MP Main (`IMX766`)      | `cci0/bus0 @ 0x10`, `csiphy1` (**3-trio MIPI C-PHY**)| Full-FOV `2048×1536` + `1920×1080`, live **CDAF autofocus (`AK7314`)** & **OIS (`BU24618`)** | ✅     |
-| 📷 13 MP Ultra-Wide (`OV13B10`)| `cci1/bus1 @ 0x36`, `csiphy0` (4-lane D-PHY)        | 60–137 FPS; AWB/color tuning WIP                               | ⚠️     |
-| 📷 5 MP Tele-Macro (`S5K5E9`) | `cci0/bus1 @ 0x2d`, `csiphy2` (2-lane D-PHY)         | 30 FPS @ `2592×1944`; AWB/color tuning WIP                     | ⚠️     |
-| 🤳 32 MP Front (`OV32B40`)    | `cci1/bus1 @ 0x10`, `csiphy5` (4-lane D-PHY)         | 120 FPS @ `1280×720`; higher-res mode & AWB tuning WIP         | ⚠️     |
+| 📷 50 MP Main (`IMX766`)      | `cci0/bus0 @ 0x10`, `csiphy1` (**3-trio MIPI C-PHY**)| `4092×3068` (12.6 MP) & `3840×2160` (4K) @ ~26 FPS, `1920×1080` @ 60 FPS; live **CDAF AF (`AK7314`)** & **Hardware OIS (`BU24618` + `LSM6DSO` SPI + factory EEPROM cal)** | ✅     |
+| 📷 13 MP Ultra-Wide (`OV13B10`)| `cci1/bus1 @ 0x36`, `csiphy0` (4-lane D-PHY)        | `4200×3120` (13 MP) & `3840×2160` (4K) @ 30 FPS, `1920×1080` @ 60 FPS | ✅     |
+| 📷 5 MP Tele-Macro (`S5K5E9`) | `cci0/bus1 @ 0x2d`, `csiphy2` (2-lane D-PHY)         | `2592×1944` (5 MP) @ 30 FPS; VCM autofocus (`DW9800`)          | ✅     |
+| 🤳 32 MP Front (`OV32B40`)    | `cci1/bus1 @ 0x10`, `csiphy5` (4-lane D-PHY)         | `1920×1080` (1080p) & `1280×720` @ 50.5 FPS (`3264×1836` readout) | ✅     |

@@ -72,10 +72,18 @@ struct ov32b40_mode {
 
 static const struct ov32b40_mode supported_modes[] = {
 	{
+		.width = 3264,
+		.height = 1836,
+		.hts = 720,
+		.vts_def = 2640, /* 3.2K (6MP) / 1080p 16:9, 50.5 fps */
+		.regs = ov32b40_mode_3264x1836_regs,
+		.num_regs = ARRAY_SIZE(ov32b40_mode_3264x1836_regs),
+	},
+	{
 		.width = 1280,
 		.height = 720,
 		.hts = 360,
-		.vts_def = 10664, /* 30 fps (4x longer exposure than 120 fps for indoor light) */
+		.vts_def = 10664, /* 720p, 30 fps */
 		.regs = ov32b40_mode_1280x720_regs,
 		.num_regs = ARRAY_SIZE(ov32b40_mode_1280x720_regs),
 	},
@@ -420,6 +428,7 @@ static int ov32b40_set_pad_format(struct v4l2_subdev *sd,
 					 mode->vts_def - mode->height,
 					 OV32B40_VTS_MAX - mode->height,
 					 1, mode->vts_def - mode->height);
+		__v4l2_ctrl_s_ctrl(ov->vblank, mode->vts_def - mode->height);
 	}
 	mutex_unlock(&ov->mutex);
 	return 0;
@@ -451,8 +460,10 @@ static int ov32b40_set_stream(struct v4l2_subdev *sd, int enable)
 		if (ret)
 			goto err_pm;
 
-		/* Keep MIPI D-PHY below 1.5 Gbps/lane (no CSIPHY_SKEW_CAL in mainline camss) */
+		/* Keep MIPI D-PHY below 1.5 Gbps/lane (0x0305=0x40) and scale PLL2 for 3264px */
 		ov32b40_write_reg(ov, 0x0305, 0x40);
+		if (ov->cur_mode->width == 3264)
+			ov32b40_write_reg(ov, 0x0325, 0x90);
 		ov32b40_write_reg(ov, 0x4837, 0x0e);
 		ov32b40_write_reg(ov, 0x4885, 0x00);
 
