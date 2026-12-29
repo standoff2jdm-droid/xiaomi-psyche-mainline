@@ -288,6 +288,8 @@ static int psyche_l3a_prepare(struct drm_panel *panel)
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x53, 0x28);
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x51, 0x07, 0xff);
 	mipi_dsi_msleep(&dsi_ctx, 20);
+	/* Immediately restore visible brightness after panel reset (hardware defaults to 0!) */
+	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_DISPLAY_BRIGHTNESS, 0x07, 0xd0);
 	ret = dsi_ctx.accum_err;
 
 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
