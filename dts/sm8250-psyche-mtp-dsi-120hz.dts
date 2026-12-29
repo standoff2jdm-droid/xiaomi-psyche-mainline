@@ -1619,10 +1619,16 @@
 				status = "okay";
 
 				touchscreen@0 {
-					status = "okay";
-					spi-max-frequency = <0x7a1200>;
+					compatible = "st,fts521";
 					reg = <0x00>;
-					compatible = "rohm,dh2228fv";
+					spi-max-frequency = <0x7a1200>;
+					interrupts-extended = <0x55 0x27 0x08>;
+					reset-gpios = <0x55 0x21 0x01>;
+					touchscreen-size-x = <0x2a30>;
+					touchscreen-size-y = <0x5dc0>;
+					pinctrl-names = "default";
+					pinctrl-0 = <0x414>;
+					status = "okay";
 				};
 			};
 
@@ -5381,6 +5387,15 @@
 				input-enable;
 				bias-pull-up;
 				phandle = <0x412>;
+			};
+
+			ts-irq-default-state {
+				pins = "gpio39";
+				function = "gpio";
+				drive-strength = <0x02>;
+				input-enable;
+				bias-pull-up;
+				phandle = <0x414>;
 			};
 
 			qup-i2c12-default-state {
