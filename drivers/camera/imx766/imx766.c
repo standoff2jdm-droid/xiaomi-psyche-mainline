@@ -6,11 +6,13 @@
 
 #include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/firmware.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
+#include <linux/workqueue.h>
 #include <media/v4l2-ctrls.h>
 #include <media/v4l2-device.h>
 #include <media/v4l2-fwnode.h>
@@ -49,6 +51,11 @@
 #define IMX766_NATIVE_WIDTH		8192
 #define IMX766_NATIVE_HEIGHT		6144
 
+#define BU24618_I2C_ADDR		0x3e
+#define BU24618_FW_PROG			"qcom/sm8250/psyche_wide_bu24618_ois.prog"
+#define BU24618_FW_COEFF		"qcom/sm8250/psyche_wide_bu24618_ois.coeff"
+#define BU24618_FW_MEM			"qcom/sm8250/psyche_wide_bu24618_ois.mem"
+
 static const char * const imx766_supply_names[] = {
 	"avdd",
 	"dvdd",
@@ -74,10 +81,18 @@ struct imx766_mode {
 
 static const struct imx766_mode supported_modes[] = {
 	{
+		.width = 2048,
+		.height = 1536,
+		.hts = 11136,
+		.vts_def = 4656, /* Full-FOV 4:3 (4x4 binned from 8192x6144), 30 fps */
+		.regs = imx766_mode_1920x1080_regs,
+		.num_regs = ARRAY_SIZE(imx766_mode_1920x1080_regs),
+	},
+	{
 		.width = 1920,
 		.height = 1080,
 		.hts = 11136,
-		.vts_def = 4656, /* 30 fps (allows up to 33 ms exposure for indoor light) */
+		.vts_def = 4656, /* 16:9 30 fps default (supports up to 60/120 fps via vblank) */
 		.regs = imx766_mode_1920x1080_regs,
 		.num_regs = ARRAY_SIZE(imx766_mode_1920x1080_regs),
 	},
@@ -102,6 +117,7 @@ struct imx766 {
 	const struct imx766_mode *cur_mode;
 	struct mutex mutex;
 	bool streaming;
+	struct work_struct ois_work;
 };
 
 static inline struct imx766 *to_imx766(struct v4l2_subdev *sd)
@@ -418,6 +434,125 @@ static int imx766_set_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *sd_s
 	return 0;
 }
 
+static int imx766_ois_write_reg(struct i2c_adapter *adap, u16 reg, u8 val)
+{
+	u8 buf[3] = { reg >> 8, reg & 0xff, val };
+	struct i2c_msg msg = {
+		.addr = BU24618_I2C_ADDR,
+		.flags = 0,
+		.len = sizeof(buf),
+		.buf = buf,
+	};
+	return i2c_transfer(adap, &msg, 1) == 1 ? 0 : -EIO;
+}
+
+static int imx766_ois_read_reg(struct i2c_adapter *adap, u16 reg, u8 *val)
+{
+	u8 addr_buf[2] = { reg >> 8, reg & 0xff };
+	struct i2c_msg msgs[2] = {
+		{ .addr = BU24618_I2C_ADDR, .flags = 0, .len = 2, .buf = addr_buf },
+		{ .addr = BU24618_I2C_ADDR, .flags = I2C_M_RD, .len = 1, .buf = val },
+	};
+	return i2c_transfer(adap, msgs, 2) == 2 ? 0 : -EIO;
+}
+
+static bool imx766_ois_wait_ready(struct i2c_adapter *adap, int timeout_ms)
+{
+	u8 status = 0;
+	int i;
+
+	for (i = 0; i < timeout_ms / 10; i++) {
+		if (!imx766_ois_read_reg(adap, 0x6024, &status) && status == 0x01)
+			return true;
+		msleep(10);
+	}
+	return false;
+}
+
+static int imx766_ois_load_fw_part(struct imx766 *imx, struct i2c_adapter *adap,
+				   const char *name, u16 base_addr)
+{
+	const struct firmware *fw;
+	u8 buf[10]; /* 2-byte addr + up to 8-byte payload (CCI FIFO safe) */
+	struct i2c_msg msg = {
+		.addr = BU24618_I2C_ADDR,
+		.flags = 0,
+		.buf = buf,
+	};
+	size_t i;
+	int ret;
+
+	ret = request_firmware(&fw, name, imx->dev);
+	if (ret)
+		return ret;
+
+	for (i = 0; i < fw->size; i += 8) {
+		size_t chunk = min_t(size_t, 8, fw->size - i);
+		u16 addr = base_addr + i;
+
+		buf[0] = addr >> 8;
+		buf[1] = addr & 0xff;
+		memcpy(&buf[2], fw->data + i, chunk);
+		msg.len = 2 + chunk;
+		if (i2c_transfer(adap, &msg, 1) != 1) {
+			ret = -EIO;
+			break;
+		}
+	}
+
+	release_firmware(fw);
+	return ret;
+}
+
+static void imx766_ois_work_fn(struct work_struct *work)
+{
+	struct imx766 *imx = container_of(work, struct imx766, ois_work);
+	struct i2c_client *client = v4l2_get_subdevdata(&imx->sd);
+	struct i2c_adapter *adap = client->adapter;
+	u8 status = 0;
+	int ret;
+
+	if (!imx->streaming)
+		return;
+
+	/* Verify BU24618 responds on i2c-20 @ 0x3e */
+	if (imx766_ois_read_reg(adap, 0x6024, &status))
+		return;
+
+	imx766_ois_write_reg(adap, 0xf010, 0x00);
+	msleep(20);
+
+	ret = imx766_ois_load_fw_part(imx, adap, BU24618_FW_PROG, 0x0000);
+	if (ret)
+		return;
+	ret = imx766_ois_load_fw_part(imx, adap, BU24618_FW_COEFF, 0x1b40);
+	if (ret)
+		return;
+	imx766_ois_load_fw_part(imx, adap, BU24618_FW_MEM, 0x4000);
+
+	imx766_ois_write_reg(adap, 0xf006, 0x00);
+	if (!imx766_ois_wait_ready(adap, 300) || !imx->streaming)
+		return;
+
+	imx766_ois_write_reg(adap, 0x614f, 0x00);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x6020, 0x01); /* Servo ON */
+	imx766_ois_wait_ready(adap, 1500);
+	if (!imx->streaming)
+		return;
+	imx766_ois_write_reg(adap, 0x617c, 0x00);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x617d, 0x00);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x617e, 0x00);
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x6023, 0x00); /* Movie OIS mode */
+	imx766_ois_wait_ready(adap, 200);
+	imx766_ois_write_reg(adap, 0x6020, 0x02); /* OIS ON */
+	if (imx766_ois_wait_ready(adap, 300))
+		dev_info(imx->dev, "BU24618 OIS firmware loaded and SERVO+OIS ON\n");
+}
+
 static int imx766_set_stream(struct v4l2_subdev *sd, int enable)
 {
 	struct imx766 *imx = to_imx766(sd);
@@ -439,12 +574,24 @@ static int imx766_set_stream(struct v4l2_subdev *sd, int enable)
 		ret = imx766_write_regs(imx, imx->cur_mode->regs, imx->cur_mode->num_regs);
 		if (ret)
 			goto err_pm;
-		/* Disable PDAF/embedded extra VC stream on 4096x3072 for clean single-VC RAW10 */
-		if (imx->cur_mode->width == 4096) {
-			imx766_write_reg(imx, 0x3005, 0x00);
-			imx766_write_reg(imx, 0x3120, 0x00);
-			imx766_write_reg(imx, 0x3121, 0x00);
-			imx766_write_reg(imx, 0x319c, 0x00);
+		/* Full-FOV 4:3 2048x1536 mode (uncropped 4x4 binning from 8192x6144) */
+		if (imx->cur_mode->width == 2048) {
+			imx766_write_reg(imx, 0x0346, 0x00);
+			imx766_write_reg(imx, 0x0347, 0x00);
+			imx766_write_reg(imx, 0x034a, 0x17);
+			imx766_write_reg(imx, 0x034b, 0xff);
+			imx766_write_reg(imx, 0x0408, 0x00);
+			imx766_write_reg(imx, 0x0409, 0x00);
+			imx766_write_reg(imx, 0x040a, 0x00);
+			imx766_write_reg(imx, 0x040b, 0x00);
+			imx766_write_reg(imx, 0x040c, 0x08);
+			imx766_write_reg(imx, 0x040d, 0x00);
+			imx766_write_reg(imx, 0x040e, 0x06);
+			imx766_write_reg(imx, 0x040f, 0x00);
+			imx766_write_reg(imx, 0x034c, 0x08);
+			imx766_write_reg(imx, 0x034d, 0x00);
+			imx766_write_reg(imx, 0x034e, 0x06);
+			imx766_write_reg(imx, 0x034f, 0x00);
 		}
 		/* Run Sony IMX766 in factory 3-trio MIPI C-PHY mode (0x0111=0x03, 0x0114=0x02) */
 		ret = __v4l2_ctrl_handler_setup(&imx->ctrl_handler);
@@ -453,6 +600,8 @@ static int imx766_set_stream(struct v4l2_subdev *sd, int enable)
 		ret = imx766_write_reg(imx, IMX766_REG_MODE_SELECT, IMX766_MODE_STREAMING);
 		if (ret)
 			goto err_pm;
+		imx->streaming = true;
+		schedule_work(&imx->ois_work);
 		{
 			u8 r0100 = 0, r0111 = 0, r0114 = 0, r030b = 0, r030f = 0;
 			imx766_read_reg(imx, 0x0100, &r0100);
@@ -465,11 +614,14 @@ static int imx766_set_stream(struct v4l2_subdev *sd, int enable)
 				 r0100, r0111, r0114, r030b, r030f);
 		}
 	} else {
+		imx->streaming = false;
+		mutex_unlock(&imx->mutex);
+		cancel_work_sync(&imx->ois_work);
+		mutex_lock(&imx->mutex);
 		imx766_write_reg(imx, IMX766_REG_MODE_SELECT, IMX766_MODE_STANDBY);
 		pm_runtime_put(imx->dev);
 	}
 
-	imx->streaming = !!enable;
 	mutex_unlock(&imx->mutex);
 	return 0;
 
@@ -515,6 +667,7 @@ static int imx766_probe(struct i2c_client *client)
 	imx->dev = dev;
 	imx->cur_mode = &supported_modes[0];
 	mutex_init(&imx->mutex);
+	INIT_WORK(&imx->ois_work, imx766_ois_work_fn);
 
 	imx->xclk = devm_clk_get(dev, NULL);
 	if (IS_ERR(imx->xclk))
@@ -580,6 +733,7 @@ static void imx766_remove(struct i2c_client *client)
 	struct v4l2_subdev *sd = i2c_get_clientdata(client);
 	struct imx766 *imx = to_imx766(sd);
 
+	cancel_work_sync(&imx->ois_work);
 	v4l2_async_unregister_subdev(sd);
 	v4l2_subdev_cleanup(sd);
 	media_entity_cleanup(&sd->entity);

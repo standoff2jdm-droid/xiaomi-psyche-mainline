@@ -86,7 +86,7 @@
 
 | Sensor                        | Interface & Bus                                      | Notes                                                          | Status |
 |-------------------------------|------------------------------------------------------|----------------------------------------------------------------|--------|
-| 📷 50 MP Main (`IMX766`)      | `cci0/bus0 @ 0x10`, `csiphy1` (**3-trio MIPI C-PHY**)| ~117 FPS @ `1920×1080`; exposure/AWB calibration & 12MP WIP    | ⚠️     |
+| 📷 50 MP Main (`IMX766`)      | `cci0/bus0 @ 0x10`, `csiphy1` (**3-trio MIPI C-PHY**)| Full-FOV `2048×1536` + `1920×1080`, live **CDAF autofocus (`AK7314`)** & **OIS (`BU24618`)** | ✅     |
 | 📷 13 MP Ultra-Wide (`OV13B10`)| `cci1/bus1 @ 0x36`, `csiphy0` (4-lane D-PHY)        | 60–137 FPS; AWB/color tuning WIP                               | ⚠️     |
 | 📷 5 MP Tele-Macro (`S5K5E9`) | `cci0/bus1 @ 0x2d`, `csiphy2` (2-lane D-PHY)         | 30 FPS @ `2592×1944`; AWB/color tuning WIP                     | ⚠️     |
 | 🤳 32 MP Front (`OV32B40`)    | `cci1/bus1 @ 0x10`, `csiphy5` (4-lane D-PHY)         | 120 FPS @ `1280×720`; higher-res mode & AWB tuning WIP         | ⚠️     |
