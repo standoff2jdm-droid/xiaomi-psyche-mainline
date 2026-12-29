@@ -33,9 +33,10 @@
 
 #define IMX766_REG_ANALOG_GAIN_H	0x0204
 #define IMX766_REG_ANALOG_GAIN_L	0x0205
-#define IMX766_ANA_GAIN_MIN		0
-#define IMX766_ANA_GAIN_MAX		978
-#define IMX766_ANA_GAIN_DEFAULT		256
+/* Expose linear 1/16x gain (16 = 1.0x .. 256 = 16.0x) for libcamera SoftISP */
+#define IMX766_ANA_GAIN_MIN		16
+#define IMX766_ANA_GAIN_MAX		256
+#define IMX766_ANA_GAIN_DEFAULT		128
 
 #define IMX766_REG_VTS_H		0x0340
 #define IMX766_REG_VTS_L		0x0341
@@ -76,11 +77,10 @@ static const struct imx766_mode supported_modes[] = {
 		.width = 1920,
 		.height = 1080,
 		.hts = 11136,
-		.vts_def = 1164,
+		.vts_def = 4656, /* 30 fps (allows up to 33 ms exposure for indoor light) */
 		.regs = imx766_mode_1920x1080_regs,
 		.num_regs = ARRAY_SIZE(imx766_mode_1920x1080_regs),
 	},
-	/* 4096x3072 QBC mode needs further C-PHY/PDAF tuning; 1920x1080 verified live */
 };
 
 struct imx766 {
@@ -229,20 +229,40 @@ static int imx766_set_ctrl(struct v4l2_ctrl *ctrl)
 
 	switch (ctrl->id) {
 	case V4L2_CID_EXPOSURE:
+		imx766_write_reg(imx, 0x0104, 0x01);
 		ret = imx766_write_reg(imx, IMX766_REG_EXPOSURE_H, (ctrl->val >> 8) & 0xff);
 		if (!ret)
 			ret = imx766_write_reg(imx, IMX766_REG_EXPOSURE_L, ctrl->val & 0xff);
+		imx766_write_reg(imx, 0x0104, 0x00);
 		break;
-	case V4L2_CID_ANALOGUE_GAIN:
-		ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_H, (ctrl->val >> 8) & 0x03);
+	case V4L2_CID_ANALOGUE_GAIN: {
+		/* Sony IMX766: gain = 1024 / (1024 - reg), ctrl->val is gain * 16 (16=1x .. 256=16x) */
+		u32 val = max_t(u32, ctrl->val, 16);
+		u32 reg = 1024 - (1024 * 16) / val;
+		/* Apply 1.0x..4.0x digital gain above 4x analog for clean low-light brightness */
+		u16 dgain = (val > 64) ? ((val * 256) / 64) : 256;
+		if (reg > 978)
+			reg = 978;
+		if (dgain > 0x0400)
+			dgain = 0x0400;
+		imx766_write_reg(imx, 0x0104, 0x01);
+		ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_H, (reg >> 8) & 0x07);
 		if (!ret)
-			ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_L, ctrl->val & 0xff);
+			ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_L, reg & 0xff);
+		if (!ret) {
+			imx766_write_reg(imx, 0x020e, (dgain >> 8) & 0xff);
+			imx766_write_reg(imx, 0x020f, dgain & 0xff);
+		}
+		imx766_write_reg(imx, 0x0104, 0x00);
 		break;
+	}
 	case V4L2_CID_VBLANK: {
 		u32 vts = imx->cur_mode->height + ctrl->val;
+		imx766_write_reg(imx, 0x0104, 0x01);
 		ret = imx766_write_reg(imx, IMX766_REG_VTS_H, (vts >> 8) & 0xff);
 		if (!ret)
 			ret = imx766_write_reg(imx, IMX766_REG_VTS_L, vts & 0xff);
+		imx766_write_reg(imx, 0x0104, 0x00);
 		break;
 	}
 	default:
@@ -410,6 +430,13 @@ static int imx766_set_stream(struct v4l2_subdev *sd, int enable)
 		ret = imx766_write_regs(imx, imx->cur_mode->regs, imx->cur_mode->num_regs);
 		if (ret)
 			goto err_pm;
+		/* Disable PDAF/embedded extra VC stream on 4096x3072 for clean single-VC RAW10 */
+		if (imx->cur_mode->width == 4096) {
+			imx766_write_reg(imx, 0x3005, 0x00);
+			imx766_write_reg(imx, 0x3120, 0x00);
+			imx766_write_reg(imx, 0x3121, 0x00);
+			imx766_write_reg(imx, 0x319c, 0x00);
+		}
 		/* Run Sony IMX766 in factory 3-trio MIPI C-PHY mode (0x0111=0x03, 0x0114=0x02) */
 		ret = __v4l2_ctrl_handler_setup(&imx->ctrl_handler);
 		if (ret)

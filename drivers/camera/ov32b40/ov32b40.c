@@ -75,7 +75,7 @@ static const struct ov32b40_mode supported_modes[] = {
 		.width = 1280,
 		.height = 720,
 		.hts = 360,
-		.vts_def = 2666,
+		.vts_def = 10664, /* 30 fps (4x longer exposure than 120 fps for indoor light) */
 		.regs = ov32b40_mode_1280x720_regs,
 		.num_regs = ARRAY_SIZE(ov32b40_mode_1280x720_regs),
 	},
