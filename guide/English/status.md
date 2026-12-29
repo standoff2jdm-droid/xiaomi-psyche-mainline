@@ -49,7 +49,7 @@
 |------------------------|------------------------------------------------------------|--------|
 | 🧭 Accelerometer       | `lsm6dso` + Phosh auto-rotation (`81-psyche-ssc-accel.rules`) | ✅  |
 | 🧭 Gyroscope           | Not exposed via `iio-sensor-proxy` yet                     | ⚠️     |
-| 🧭 Light sensor        | `tmd3719` (ALS)                                            | ✅     |
+| 🧭 Light sensor        | `tmd3719` (ALS) + live GNOME 51 auto-brightness            | ✅     |
 | 🧭 Magnetometer        | `ak991x` (compass & magnetometer)                          | ✅     |
 | 🧭 Proximity           | Not tested yet                                             | ❌     |
 
@@ -69,7 +69,7 @@
 | Feature                | Notes                                                      | Status |
 |------------------------|------------------------------------------------------------|--------|
 | 🖥️ 120 Hz AMOLED       | CSOT `NT37701` 1080×2400 (`1-DSC` patch + `panel-l3a`)     | ✅     |
-| 🔆 Brightness control  | 12-bit DCS `0x51` + working Phosh slider (`greetd`/`elogind`) | ✅  |
+| 🔆 Brightness control  | 12-bit DCS `0x51` + manual slider & live auto-brightness (GNOME 51) | ✅ |
 | 🎆 OpenGL ES / Vulkan  | Adreno 650 Turnip (OpenGL ES 3.2, Vulkan 1.4)              | ✅     |
 | 🎬 HW Video Dec / Enc  | `qcom-venus` (`/dev/video0`, `/dev/video1`)                | ✅     |
 
