@@ -1265,6 +1265,7 @@
 							regulator-name = "vreg_l5p";
 							regulator-min-microvolt = <0x2ab980>;
 							regulator-max-microvolt = <0x2ab980>;
+							regulator-always-on;
 							phandle = <0x41c>;
 						};
 						ldo6 {
@@ -1275,8 +1276,8 @@
 						};
 						ldo7 {
 							regulator-name = "vreg_l7p";
-							regulator-min-microvolt = <0x2ab980>;
-							regulator-max-microvolt = <0x2ab980>;
+							regulator-min-microvolt = <0x2f3dc0>;
+							regulator-max-microvolt = <0x2f5d00>;
 							phandle = <0x41e>;
 						};
 					};
@@ -4214,6 +4215,7 @@
 					dvdd-supply = <0x429>;
 					vcustom1-supply = <0x41a>;
 					vcustom2-supply = <0x41d>;
+					lens-focus = <0x440>;
 					orientation = <0x01>;
 					rotation = <0x10e>;
 
@@ -4225,6 +4227,14 @@
 							phandle = <0x42d>;
 						};
 					};
+				};
+
+				vcm@c {
+					compatible = "asahi-kasei,ak7375";
+					reg = <0x0c>;
+					vdd-supply = <0x41e>;
+					vio-supply = <0x41b>;
+					phandle = <0x440>;
 				};
 			};
 
@@ -4246,6 +4256,7 @@
 					dovdd-supply = <0x41b>;
 					dvdd-supply = <0x418>;
 					avdd-supply = <0x42a>;
+					lens-focus = <0x441>;
 					orientation = <0x01>;
 					rotation = <0x10e>;
 
@@ -4257,6 +4268,12 @@
 							phandle = <0x42f>;
 						};
 					};
+				};
+
+				vcm@c {
+					compatible = "dongwoon,dw9807-vcm";
+					reg = <0x0c>;
+					phandle = <0x441>;
 				};
 			};
 		};

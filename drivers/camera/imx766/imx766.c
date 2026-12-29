@@ -338,7 +338,7 @@ static void imx766_fill_fmt(const struct imx766_mode *mode,
 {
 	fmt->width = mode->width;
 	fmt->height = mode->height;
-	fmt->code = MEDIA_BUS_FMT_SRGGB10_1X10;
+	fmt->code = MEDIA_BUS_FMT_SBGGR10_1X10;
 	fmt->field = V4L2_FIELD_NONE;
 	fmt->colorspace = V4L2_COLORSPACE_RAW;
 }
@@ -354,7 +354,7 @@ static int imx766_enum_mbus_code(struct v4l2_subdev *sd, struct v4l2_subdev_stat
 {
 	if (code->index > 0)
 		return -EINVAL;
-	code->code = MEDIA_BUS_FMT_SRGGB10_1X10;
+	code->code = MEDIA_BUS_FMT_SBGGR10_1X10;
 	return 0;
 }
 
@@ -362,7 +362,7 @@ static int imx766_enum_frame_size(struct v4l2_subdev *sd, struct v4l2_subdev_sta
 				  struct v4l2_subdev_frame_size_enum *fse)
 {
 	if (fse->index >= ARRAY_SIZE(supported_modes) ||
-	    fse->code != MEDIA_BUS_FMT_SRGGB10_1X10)
+	    fse->code != MEDIA_BUS_FMT_SBGGR10_1X10)
 		return -EINVAL;
 	fse->min_width = fse->max_width = supported_modes[fse->index].width;
 	fse->min_height = fse->max_height = supported_modes[fse->index].height;
