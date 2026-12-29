@@ -1,0 +1,71 @@
+diff --git a/src/ipa/simple/algorithms/awb.cpp b/src/ipa/simple/algorithms/awb.cpp
+index 05155c8..b44225f 100644
+--- a/src/ipa/simple/algorithms/awb.cpp
++++ b/src/ipa/simple/algorithms/awb.cpp
+@@ -75,14 +75,26 @@ void Awb::process(IPAContext &context,
+ 
+ 	/*
+ 	 * Calculate red and blue gains for AWB.
+-	 * Clamp max gain at 4.0, this also avoids 0 division.
++	 * If nearly the entire frame is clipped (e.g. pointing straight at a bright
++	 * window/lamp), keep previous valid gains instead of collapsing to green.
+ 	 */
+ 	auto &gains = context.activeState.awb.gains;
+-	gains = { {
+-		sum.r() <= sum.g() / 4 ? 4.0f : static_cast<float>(sum.g()) / sum.r(),
+-		1.0,
+-		sum.b() <= sum.g() / 4 ? 4.0f : static_cast<float>(sum.g()) / sum.b(),
+-	} };
++	if (sum.g() >= nPixels * 2 && sum.r() >= nPixels && sum.b() >= nPixels) {
++		RGB<float> target = { {
++			sum.r() <= sum.g() / 4 ? 4.0f : static_cast<float>(sum.g()) / sum.r(),
++			1.0f,
++			sum.b() <= sum.g() / 4 ? 4.0f : static_cast<float>(sum.g()) / sum.b(),
++		} };
++		if (frame > 2 && gains.r() > 1.01f) {
++			gains = { {
++				gains.r() * 0.75f + target.r() * 0.25f,
++				1.0f,
++				gains.b() * 0.75f + target.b() * 0.25f,
++			} };
++		} else {
++			gains = target;
++		}
++	}
+ 
+ 	RGB<double> rgbGains{ { 1 / gains.r(), 1 / gains.g(), 1 / gains.b() } };
+ 	context.activeState.awb.temperatureK = estimateCCT(rgbGains);
+diff --git a/src/libcamera/software_isp/swstats_cpu.cpp b/src/libcamera/software_isp/swstats_cpu.cpp
+index 7fb77ce..718c94f 100644
+--- a/src/libcamera/software_isp/swstats_cpu.cpp
++++ b/src/libcamera/software_isp/swstats_cpu.cpp
+@@ -179,14 +179,21 @@ static constexpr unsigned int kBlueYMul = 29; /* 0.114 * 256 */
+ 	uint64_t sumG = 0;                \
+ 	uint64_t sumB = 0;
+ 
+-#define SWSTATS_ACCUMULATE_LINE_STATS(div) \
+-	sumR += r;                         \
+-	sumG += g;                         \
+-	sumB += b;                         \
+-                                           \
+-	yVal = r * kRedYMul;               \
+-	yVal += g * kGreenYMul;            \
+-	yVal += b * kBlueYMul;             \
++#define SWSTATS_ACCUMULATE_LINE_STATS(div)                                 \
++	if (r < 235 * (div) && g < 235 * (div) && b < 235 * (div)) {       \
++		sumR += r;                                                 \
++		sumG += g;                                                 \
++		sumB += b;                                                 \
++	} else {                                                           \
++		/* Exclude clipped highlights from AWB sums (offset ~= 16) */ \
++		sumR += 16 * (div);                                        \
++		sumG += 16 * (div);                                        \
++		sumB += 16 * (div);                                        \
++	}                                                                  \
++                                                                           \
++	yVal = r * kRedYMul;                                               \
++	yVal += g * kGreenYMul;                                            \
++	yVal += b * kBlueYMul;                                             \
+ 	stats.yHistogram[yVal * SwIspStats::kYHistogramSize / (256 * 256 * (div))]++;
+ 
+ #define SWSTATS_FINISH_LINE_STATS() \
