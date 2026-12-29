@@ -239,12 +239,12 @@ static int imx766_set_ctrl(struct v4l2_ctrl *ctrl)
 		/* Sony IMX766: gain = 1024 / (1024 - reg), ctrl->val is gain * 16 (16=1x .. 256=16x) */
 		u32 val = max_t(u32, ctrl->val, 16);
 		u32 reg = 1024 - (1024 * 16) / val;
-		/* Apply 1.0x..4.0x digital gain above 4x analog for clean low-light brightness */
-		u16 dgain = (val > 64) ? ((val * 256) / 64) : 256;
+		/* Apply 1.0x..2.5x digital gain only in true low light (above 10x analog) */
+		u16 dgain = (val > 160) ? ((val * 256) / 160) : 256;
 		if (reg > 978)
 			reg = 978;
-		if (dgain > 0x0400)
-			dgain = 0x0400;
+		if (dgain > 0x0280)
+			dgain = 0x0280;
 		imx766_write_reg(imx, 0x0104, 0x01);
 		ret = imx766_write_reg(imx, IMX766_REG_ANALOG_GAIN_H, (reg >> 8) & 0x07);
 		if (!ret)
