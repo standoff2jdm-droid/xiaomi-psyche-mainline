@@ -10,9 +10,9 @@
 | Feature                | Notes                                                                 | Status |
 |------------------------|-----------------------------------------------------------------------|--------|
 | ⌨️ Side buttons        | Power, Vol+, Vol-                                                     | ✅     |
-| 📞 Cellular Calls      | External `SDX55M` (PCIe2); flashless RFC patches exist (Dec 2026)     | ❌     |
-| 📶 Cellular Data       | External `SDX55M` (PCIe2); not yet ported to `psyche`                 | ❌     |
-| 💬 SMS                 | External `SDX55M` (PCIe2); not yet ported to `psyche`                 | ❌     |
+| 📞 Cellular Calls      | `SDX55M` outgoing/incoming call signaling verified (`ringing-out -> active`); `Q6Voice` audio routing WIP | ⚠️     |
+| 📶 Cellular Data       | `SDX55M` 4G LTE live TCP/HTTP/ICMP via `mhi_hwip0`, 5G NR bands unlocked, SIM 1/2 switch | ✅     |
+| 💬 SMS                 | `SDX55M` via `ModemManager` (`mmcli`)                                 | ✅     |
 | 🛜 Wi-Fi               | Qualcomm `QCA6390` (`ath11k_pci`)                                     | ✅     |
 | 📦 UFS                 | 128 GB UFS 3.1 (read/write works; rootfs currently runs from USB-OTG) | ✅     |
 | 🔵 Bluetooth           | Qualcomm `QCA6390` (BlueZ 5.88)                                       | ✅     |
@@ -90,3 +90,13 @@
 | 📷 13 MP Ultra-Wide (`OV13B10`)| `cci1/bus1 @ 0x36`, `csiphy0` (4-lane D-PHY)        | `4200×3120` (13 MP) & `3840×2160` (4K) @ 30 FPS, `1920×1080` @ 60 FPS | ✅     |
 | 📷 5 MP Tele-Macro (`S5K5E9`) | `cci0/bus1 @ 0x2d`, `csiphy2` (2-lane D-PHY)         | `2592×1944` (5 MP) @ 30 FPS; VCM autofocus (`DW9800`)          | ✅     |
 | 🤳 32 MP Front (`OV32B40`)    | `cci1/bus1 @ 0x10`, `csiphy5` (4-lane D-PHY)         | `1920×1080` (1080p) & `1280×720` @ 50.5 FPS (`3264×1836` readout) | ✅     |
+
+## 📶 5G Modem (Snapdragon X55 / `SDX55M` on `pcie2`)
+
+| Feature                        | Notes                                                                                                    | Status |
+|--------------------------------|----------------------------------------------------------------------------------------------------------|--------|
+| 🔌 PCIe2 + MHI + Sahara Boot   | Flashless `SDX55M` (`pci17cb,0306`, `qcom,flashless`) + GICv3 MBI + `tqftpserv` (`sid=4096, iid=3`)      | ✅     |
+| 📶 4G LTE / 5G NR Mobile Data  | Live 4G LTE TCP/HTTP/ICMP over `mhi_hwip0` (`raw-ip`); LTE `1..42,48,66` & 5G NR `n1..n78` unlocked      | ✅     |
+| 💬 SMS                         | Verified via `ModemManager` (`mmcli --messaging-list-sms`)                                               | ✅     |
+| 💳 Dual SIM (SIM 1 ↔ SIM 2)    | Both slots verified on live 4G LTE (DSSS switching for `ModemManager 1.24`)                              | ✅     |
+| 📞 Voice Calls                 | Live call signaling verified (`ringing-out -> active`); `Q6Voice` / `VoiceMMode1` audio DAI link WIP     | ⚠️     |

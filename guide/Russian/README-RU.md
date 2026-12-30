@@ -11,6 +11,7 @@
   <a href="status-ru.md"><img src="https://img.shields.io/badge/Audio-Harman%20Kardon%20Stereo%20%2B%20Mic-brightgreen.svg?style=flat-square" alt="Audio"></a>
   <a href="status-ru.md"><img src="https://img.shields.io/badge/Sensors%20%26%20Haptics-SLPI%20%2B%20AW8697-brightgreen.svg?style=flat-square" alt="Sensors"></a>
   <a href="status-ru.md"><img src="https://img.shields.io/badge/Cameras-4%2F4%20(4K%20%2B%20OIS%20%2B%20AF)-brightgreen.svg?style=flat-square" alt="Cameras"></a>
+  <a href="status-ru.md"><img src="https://img.shields.io/badge/Modem-X55%204G%2F5G%20%2B%20SMS%20%2B%20Calls-brightgreen.svg?style=flat-square" alt="Modem"></a>
   <a href="https://github.com/standoff2jdm-droid/xiaomi-psyche-mainline/releases"><img src="https://img.shields.io/badge/Release-v0.2--alpha-blueviolet.svg?style=flat-square" alt="Release"></a>
 </p>
 
@@ -50,6 +51,7 @@
 - [**`🔋 UEFI-приложение оффлайн-зарядки (PsycheChargerApp)`**](../../uefi/PsycheChargerApp/PsycheChargerApp.c)
 - [**`🧩 Патч ядра 1-DSC DPU`**](../../patches/0001-drm-msm-dpu-allow-single-dsc.patch)
 - [**`📸 Все 4/4 драйвера камер (IMX766 OIS+C-PHY, OV13B10, OV32B40, S5K5E9)`**](../../drivers/camera/) и [**`патч qcom-camss VFE0 680 МГц`**](../../patches/0006-media-qcom-camss-sm8250-vfe0-clock-clamp.patch)
+- [**`📶 5G-модем Snapdragon X55 (SDX55M)`**](../../docs/modem-sdx55m.md), [**`DTS с модемом`**](../../dts/sm8250-psyche-mtp-dsi-120hz-modem.dts), [**`патч MHI Sahara + SDX55M`**](../../patches/0007-mhi-sahara-sdx55m-flashless.patch) и [**`RO-экстрактор прошивки`**](../../scripts/modem/extract-sdx55m-fw.sh)
 - [**`👆 Демон тачскрина ST FTS521`**](../../touch/psyche-fts-touch.c)
 
 ## Мейнтейнер
